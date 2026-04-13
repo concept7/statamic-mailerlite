@@ -2,9 +2,9 @@
 
 namespace Concept7\StatamicMailerlite\Tests;
 
+use Concept7\StatamicMailerlite\StatamicMailerliteServiceProvider;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Orchestra\Testbench\TestCase as Orchestra;
-use Concept7\StatamicMailerlite\StatamicMailerliteServiceProvider;
 
 class TestCase extends Orchestra
 {

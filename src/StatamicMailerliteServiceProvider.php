@@ -2,9 +2,9 @@
 
 namespace Concept7\StatamicMailerlite;
 
+use Concept7\StatamicMailerlite\Commands\StatamicMailerliteCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
-use Concept7\StatamicMailerlite\Commands\StatamicMailerliteCommand;
 
 class StatamicMailerliteServiceProvider extends PackageServiceProvider
 {
