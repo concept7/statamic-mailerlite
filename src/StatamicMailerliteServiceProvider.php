@@ -15,9 +15,6 @@ class StatamicMailerliteServiceProvider extends PackageServiceProvider
          * More info: https://github.com/spatie/laravel-package-tools
          */
         $package
-            ->name('statamicmailerlite')
-            ->hasConfigFile()
-            ->hasViews()
-            ->hasMigration('create_statamicmailerlite_table');
+            ->name('statamicmailerlite');
     }
 }

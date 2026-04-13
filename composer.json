@@ -34,8 +34,7 @@
     },
     "autoload": {
         "psr-4": {
-            "Concept7\\StatamicMailerlite\\": "src/",
-            "Concept7\\StatamicMailerlite\\Database\\Factories\\": "database/factories/"
+            "Concept7\\StatamicMailerlite\\": "src/"
         }
     },
     "autoload-dev": {
