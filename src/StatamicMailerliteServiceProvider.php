@@ -2,7 +2,6 @@
 
 namespace Concept7\StatamicMailerlite;
 
-use Concept7\StatamicMailerlite\Commands\StatamicMailerliteCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -19,7 +18,6 @@ class StatamicMailerliteServiceProvider extends PackageServiceProvider
             ->name('statamicmailerlite')
             ->hasConfigFile()
             ->hasViews()
-            ->hasMigration('create_statamicmailerlite_table')
-            ->hasCommand(StatamicMailerliteCommand::class);
+            ->hasMigration('create_statamicmailerlite_table');
     }
 }
