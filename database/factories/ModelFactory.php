@@ -1,6 +1,6 @@
 <?php
 
-namespace VendorName\Skeleton\Database\Factories;
+namespace Concept7\StatamicMailerlite\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 

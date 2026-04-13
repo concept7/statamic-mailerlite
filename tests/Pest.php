@@ -1,5 +1,5 @@
 <?php
 
-use VendorName\Skeleton\Tests\TestCase;
+use Concept7\StatamicMailerlite\Tests\TestCase;
 
 uses(TestCase::class)->in(__DIR__);
