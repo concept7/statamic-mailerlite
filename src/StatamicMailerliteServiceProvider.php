@@ -29,7 +29,7 @@ class StatamicMailerliteServiceProvider extends AddonServiceProvider
         Nav::extend(function () {
             Nav::tools('MailerLite')
                 ->route('statamic-mailerlite.form-config.index')
-                ->icon('email');
+                ->icon('mail');
         });
     }
 }
