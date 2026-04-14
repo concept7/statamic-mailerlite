@@ -7,7 +7,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Statamic\CP\Column;
 use Statamic\CP\PublishForm;
-use Statamic\Exceptions\FormNotFoundException;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Form;
 use Statamic\Http\Controllers\CP\CpController;
@@ -35,7 +34,7 @@ class FormConfigController extends CpController
 
             return [
                 'id' => $config->id(),
-                'title' => $form ? __($form->title()) : $config->form(),
+                'title' => $form->title(),
                 'enabled' => $config->enabled(),
                 'subscriber_groups' => count($config->subscriberGroups()) ?: '—',
                 'edit_url' => cp_route('statamic-mailerlite.form-config.edit', $config->id()),
@@ -159,11 +158,7 @@ class FormConfigController extends CpController
 
     private function findFormOrFail(string $handle): \Statamic\Contracts\Forms\Form
     {
-        try {
-            return Form::findOrFail($handle);
-        } catch (FormNotFoundException) {
-            abort(404, "Form [{$handle}] not found.");
-        }
+        return Form::findOrFail($handle);
     }
 
     private function formBlueprint(?string $formHandle = null): \Statamic\Fields\Blueprint

@@ -35,7 +35,8 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     public function bootAddon(): void
     {
         Nav::extend(function () {
-            Nav::tools('MailerLite')
+            Nav::create('MailerLite')
+                ->section('Tools')
                 ->route('statamic-mailerlite.form-config.index')
                 ->icon('mail');
         });

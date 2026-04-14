@@ -62,8 +62,8 @@ class FormConfigEntry extends Entry
     }
 
     /**
-     * @param  array<string, string>|null  $fieldMapping
-     * @return array<string, string>|self
+     * @param  array<int, array{form_field: string, mailerlite_field: string}>|null  $fieldMapping
+     * @return array<int, array{form_field: string, mailerlite_field: string}>|self
      */
     public function fieldMapping(?array $fieldMapping = null)
     {

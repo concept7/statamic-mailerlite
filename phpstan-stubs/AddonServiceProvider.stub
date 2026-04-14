@@ -1,0 +1,9 @@
+<?php
+
+namespace Statamic\Providers;
+
+class AddonServiceProvider
+{
+    /** @var list<string>|array{input: list<string>, publicDirectory: string}|null */
+    protected $vite = null;
+}

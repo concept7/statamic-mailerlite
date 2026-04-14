@@ -22,7 +22,8 @@ class FormConfigRepository extends EntryRepository
         );
     }
 
-    public function find($id): ?Entry
+    /** @param string $id */
+    public function find($id): ?FormConfigEntry
     {
         return $this->store->getItem($id);
     }
