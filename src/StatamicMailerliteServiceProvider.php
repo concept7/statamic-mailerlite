@@ -2,12 +2,20 @@
 
 namespace Concept7\StatamicMailerlite;
 
+use Concept7\StatamicMailerlite\Listeners\SubmissionCreatedListener;
 use Concept7\StatamicMailerlite\Stache\FormConfigStore;
+use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\CP\Nav;
 use Statamic\Providers\AddonServiceProvider;
 
 class StatamicMailerliteServiceProvider extends AddonServiceProvider
 {
+    protected $listen = [
+        SubmissionCreated::class => [
+            SubmissionCreatedListener::class,
+        ],
+    ];
+
     protected $vite = [
         'input' => ['resources/js/addon.js'],
         'publicDirectory' => 'resources/dist',
