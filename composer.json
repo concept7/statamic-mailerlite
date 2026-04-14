@@ -1,12 +1,13 @@
 {
-    "name": "concept7/statamicmailerlite",
+    "name": "concept7/statamic-mailerlite",
     "description": "A Statamic addon that automatically subscribes form submissions to MailerLite, with per-form configuration for subscriber groups and field mapping manageable from the Control Panel.",
     "keywords": [
         "Concept7",
         "laravel",
-        "statamicmailerlite"
+        "statamic",
+        "mailerlite"
     ],
-    "homepage": "https://github.com/concept7/statamicmailerlite",
+    "homepage": "https://github.com/concept7/statamic-mailerlite",
     "license": "MIT",
     "authors": [
         {
@@ -17,8 +18,8 @@
     ],
     "require": {
         "php": "^8.4",
-        "spatie/laravel-package-tools": "^1.16",
-        "illuminate/contracts": "^11.0||^12.0||^13.0"
+        "illuminate/contracts": "^12.0||^13.0",
+        "statamic/cms": "^6.0"
     },
     "require-dev": {
         "laravel/pint": "^1.14",
@@ -59,13 +60,14 @@
         }
     },
     "extra": {
+        "statamic": {
+            "name": "Statamic Mailerlite",
+            "description": "Automatically subscribes form submissions to MailerLite"
+        },
         "laravel": {
             "providers": [
                 "Concept7\\StatamicMailerlite\\StatamicMailerliteServiceProvider"
-            ],
-            "aliases": {
-                "StatamicMailerlite": "Concept7\\StatamicMailerlite\\Facades\\StatamicMailerlite"
-            }
+            ]
         }
     },
     "minimum-stability": "dev",

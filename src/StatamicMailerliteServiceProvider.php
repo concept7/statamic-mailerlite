@@ -2,19 +2,9 @@
 
 namespace Concept7\StatamicMailerlite;
 
-use Spatie\LaravelPackageTools\Package;
-use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Statamic\Providers\AddonServiceProvider;
 
-class StatamicMailerliteServiceProvider extends PackageServiceProvider
+class StatamicMailerliteServiceProvider extends AddonServiceProvider
 {
-    public function configurePackage(Package $package): void
-    {
-        /*
-         * This class is a Package Service Provider
-         *
-         * More info: https://github.com/spatie/laravel-package-tools
-         */
-        $package
-            ->name('statamicmailerlite');
-    }
+    //
 }
