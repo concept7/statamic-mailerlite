@@ -1,0 +1,12 @@
+tabs:
+  main:
+    sections:
+      - display: API
+        fields:
+          - handle: api_key
+            field:
+              type: text
+              display: API Key
+              instructions: Your MailerLite API key.
+              input_type: password
+              validate: required
