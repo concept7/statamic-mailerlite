@@ -1,14 +1,14 @@
 <?php
 
-namespace Concept7\StatamicMailerlite;
+namespace Concept7\StatamicMailerLite;
 
-use Concept7\StatamicMailerlite\Listeners\SubmissionCreatedListener;
-use Concept7\StatamicMailerlite\Stache\FormConfigStore;
+use Concept7\StatamicMailerLite\Listeners\SubmissionCreatedListener;
+use Concept7\StatamicMailerLite\Stache\FormConfigStore;
 use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\CP\Nav;
 use Statamic\Providers\AddonServiceProvider;
 
-class StatamicMailerliteServiceProvider extends AddonServiceProvider
+class StatamicMailerLiteServiceProvider extends AddonServiceProvider
 {
     protected $listen = [
         SubmissionCreated::class => [

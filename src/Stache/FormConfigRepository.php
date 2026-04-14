@@ -1,6 +1,6 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Stache;
+namespace Concept7\StatamicMailerLite\Stache;
 
 use Statamic\Contracts\Entries\Entry;
 use Statamic\Entries\EntryCollection;

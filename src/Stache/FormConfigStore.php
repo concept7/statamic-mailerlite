@@ -1,6 +1,6 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Stache;
+namespace Concept7\StatamicMailerLite\Stache;
 
 use Statamic\Facades\Path;
 use Statamic\Facades\YAML;
@@ -36,8 +36,8 @@ class FormConfigStore extends BasicStore
             ->fieldMapping($data['field_mapping'] ?? [])
             ->initialPath($path);
 
-        if (isset($data['subscriber_group'])) {
-            $entry->subscriberGroup($data['subscriber_group']);
+        if (isset($data['subscriber_groups'])) {
+            $entry->subscriberGroups($data['subscriber_groups']);
         }
 
         return $entry;

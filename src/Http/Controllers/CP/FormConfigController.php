@@ -1,8 +1,8 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Http\Controllers\CP;
+namespace Concept7\StatamicMailerLite\Http\Controllers\CP;
 
-use Concept7\StatamicMailerlite\Stache\FormConfigRepository;
+use Concept7\StatamicMailerLite\Stache\FormConfigRepository;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Statamic\CP\Column;
@@ -27,7 +27,7 @@ class FormConfigController extends CpController
         $columns = [
             Column::make('title')->label(__('Form')),
             Column::make('enabled')->label(__('Enabled')),
-            Column::make('subscriber_group')->label(__('Subscriber Group')),
+            Column::make('subscriber_groups')->label(__('Subscriber Groups')),
         ];
 
         $configs = $this->repository->all()->map(function ($config) {
@@ -37,7 +37,7 @@ class FormConfigController extends CpController
                 'id' => $config->id(),
                 'title' => $form ? __($form->title()) : $config->form(),
                 'enabled' => $config->enabled(),
-                'subscriber_group' => $config->subscriberGroup() ?? '—',
+                'subscriber_groups' => count($config->subscriberGroups()) ?: '—',
                 'edit_url' => cp_route('statamic-mailerlite.form-config.edit', $config->id()),
                 'delete_url' => cp_route('statamic-mailerlite.form-config.destroy', $config->id()),
             ];
@@ -58,7 +58,7 @@ class FormConfigController extends CpController
             ->values([
                 'form_handle' => '',
                 'enabled' => false,
-                'subscriber_group' => '',
+                'subscriber_groups' => [],
                 'field_mapping' => [],
             ])
             ->asConfig()
@@ -85,7 +85,7 @@ class FormConfigController extends CpController
             ->id($id)
             ->form($formHandle)
             ->enabled($values['enabled'])
-            ->subscriberGroup($values['subscriber_group'] ?: null)
+            ->subscriberGroups($values['subscriber_groups'] ?: null)
             ->fieldMapping($values['field_mapping'] ?? []);
 
         $this->repository->save($config);
@@ -107,7 +107,7 @@ class FormConfigController extends CpController
 
         $values = [
             'enabled' => $config->enabled(),
-            'subscriber_group' => $config->subscriberGroup() ?? '',
+            'subscriber_groups' => $config->subscriberGroups(),
             'field_mapping' => $config->fieldMapping(),
         ];
 
@@ -133,7 +133,7 @@ class FormConfigController extends CpController
 
         $config
             ->enabled($values['enabled'])
-            ->subscriberGroup($values['subscriber_group'] ?: null)
+            ->subscriberGroups($values['subscriber_groups'] ?: null)
             ->fieldMapping($values['field_mapping'] ?? []);
 
         $this->repository->save($config);
@@ -209,11 +209,11 @@ class FormConfigController extends CpController
                     ],
                 ],
                 [
-                    'handle' => 'subscriber_group',
+                    'handle' => 'subscriber_groups',
                     'field' => [
-                        'type' => 'text',
-                        'display' => __('Subscriber Group'),
-                        'instructions' => __('The MailerLite subscriber group ID to add subscribers to.'),
+                        'type' => 'mailer_lite_groups',
+                        'display' => __('Subscriber Groups'),
+                        'instructions' => __('Select the MailerLite subscriber groups to add subscribers to.'),
                     ],
                 ],
             ],

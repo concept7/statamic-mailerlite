@@ -1,6 +1,6 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Stache;
+namespace Concept7\StatamicMailerLite\Stache;
 
 use Statamic\Entries\Entry;
 use Statamic\Support\Arr;
@@ -31,13 +31,13 @@ class FormConfigEntry extends Entry
         return base_path("content/mailerlite/{$this->id()}.yaml");
     }
 
-    /** @return array{form: string, enabled: bool, subscriber_group: string|null, field_mapping: array<string, string>} */
+    /** @return array{form: string, enabled: bool, subscriber_groups: array<string>|null, field_mapping: array<string, string>} */
     public function fileData(): array
     {
         return Arr::removeNullValues([
             'form' => $this->form(),
             'enabled' => $this->enabled() ?: null,
-            'subscriber_group' => $this->subscriberGroup(),
+            'subscriber_groups' => $this->subscriberGroups() ?: null,
             'field_mapping' => $this->fieldMapping() ?: null,
         ]);
     }
@@ -51,13 +51,14 @@ class FormConfigEntry extends Entry
         return $this->set('enabled', $enabled);
     }
 
-    public function subscriberGroup(?string $subscriberGroup = null)
+    /** @param  array<string>|null  $subscriberGroups */
+    public function subscriberGroups(?array $subscriberGroups = null)
     {
         if (func_num_args() === 0) {
-            return $this->get('subscriber_group');
+            return $this->get('subscriber_groups', []);
         }
 
-        return $this->set('subscriber_group', $subscriberGroup);
+        return $this->set('subscriber_groups', $subscriberGroups);
     }
 
     /**

@@ -1,6 +1,6 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Jobs;
+namespace Concept7\StatamicMailerLite\Jobs;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -12,12 +12,15 @@ class CreateSubscriberJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    /** @param array<string, mixed> $submissionData */
-    /** @param array<int, array{form_field: string, mailerlite_field: string}> $fieldMapping */
+    /**
+     * @param  array<string, mixed>  $submissionData
+     * @param  array<int, array{form_field: string, mailerlite_field: string}>  $fieldMapping
+     * @param  array<string>  $subscriberGroups
+     */
     public function __construct(
         private array $submissionData,
         private array $fieldMapping,
-        private ?string $subscriberGroup,
+        private array $subscriberGroups,
         private string $apiKey,
     ) {}
 
@@ -50,8 +53,8 @@ class CreateSubscriberJob implements ShouldQueue
             $data['fields'] = $fields;
         }
 
-        if ($this->subscriberGroup) {
-            $data['groups'] = [$this->subscriberGroup];
+        if (! empty($this->subscriberGroups)) {
+            $data['groups'] = $this->subscriberGroups;
         }
 
         $mailerLite->subscribers->create($data);

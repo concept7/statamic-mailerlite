@@ -1,6 +1,6 @@
 <?php
 
-use Concept7\StatamicMailerlite\Http\Controllers\CP\FormConfigController;
+use Concept7\StatamicMailerLite\Http\Controllers\CP\FormConfigController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('statamic-mailerlite')->name('statamic-mailerlite.')->group(function () {

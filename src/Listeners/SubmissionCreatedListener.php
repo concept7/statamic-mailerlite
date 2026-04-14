@@ -1,9 +1,9 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Listeners;
+namespace Concept7\StatamicMailerLite\Listeners;
 
-use Concept7\StatamicMailerlite\Jobs\CreateSubscriberJob;
-use Concept7\StatamicMailerlite\Stache\FormConfigRepository;
+use Concept7\StatamicMailerLite\Jobs\CreateSubscriberJob;
+use Concept7\StatamicMailerLite\Stache\FormConfigRepository;
 use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\Addon;
 
@@ -31,7 +31,7 @@ class SubmissionCreatedListener
         CreateSubscriberJob::dispatch(
             submissionData: $event->submission->data()->all(),
             fieldMapping: $config->fieldMapping(),
-            subscriberGroup: $config->subscriberGroup(),
+            subscriberGroups: $config->subscriberGroups(),
             apiKey: $apiKey,
         );
     }

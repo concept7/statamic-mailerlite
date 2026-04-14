@@ -1,8 +1,8 @@
 <?php
 
-namespace Concept7\StatamicMailerlite\Tests;
+namespace Concept7\StatamicMailerLite\Tests;
 
-use Concept7\StatamicMailerlite\StatamicMailerliteServiceProvider;
+use Concept7\StatamicMailerLite\StatamicMailerLiteServiceProvider;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Orchestra\Testbench\TestCase as Orchestra;
 
@@ -13,14 +13,14 @@ class TestCase extends Orchestra
         parent::setUp();
 
         Factory::guessFactoryNamesUsing(
-            fn (string $modelName) => 'Concept7\\StatamicMailerlite\\Database\\Factories\\'.class_basename($modelName).'Factory'
+            fn (string $modelName) => 'Concept7\\StatamicMailerLite\\Database\\Factories\\'.class_basename($modelName).'Factory'
         );
     }
 
     protected function getPackageProviders($app)
     {
         return [
-            StatamicMailerliteServiceProvider::class,
+            StatamicMailerLiteServiceProvider::class,
         ];
     }
 
