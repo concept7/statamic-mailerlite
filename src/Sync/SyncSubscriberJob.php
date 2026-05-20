@@ -15,7 +15,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
-use Spatie\Multitenancy\Jobs\TenantAware;
 use Statamic\Contracts\Forms\Submission;
 use Statamic\Facades\Form;
 
@@ -25,10 +24,9 @@ use Statamic\Facades\Form;
  * NOT `final` — TestableSyncSubscriberJob fixture extends to override fail() (Mockery
  * cannot partial-mock final classes).
  *
- * See documentation.md § Phase 2 D-05..D-09 (queue shape, retry policy) +
- * § Phase 5 D-09 + TEN-03 (TenantAware marker interface).
+ * See documentation.md § Phase 2 D-05..D-09 (queue shape, retry policy).
  */
-class SyncSubscriberJob implements ShouldQueue, TenantAware
+class SyncSubscriberJob implements ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -54,7 +52,6 @@ class SyncSubscriberJob implements ShouldQueue, TenantAware
         public readonly string $submissionId,
         public readonly string $formHandle,
         public readonly ?array $submissionData = null,
-        public readonly ?string $tenantId = null,
     ) {}
 
     /**
@@ -189,7 +186,6 @@ class SyncSubscriberJob implements ShouldQueue, TenantAware
             // Wrap so activity-log write failures don't escape to the form submitter.
             try {
                 $logger->log(
-                    tenantId: $this->tenantId,
                     formHandle: $this->formHandle,
                     submissionId: $this->submissionId,
                     status: $result ?? 'transient_failure',

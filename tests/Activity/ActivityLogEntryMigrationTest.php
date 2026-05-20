@@ -57,16 +57,3 @@ it('round-trips all three locked status values', function (): void {
 it('honors append-only via UPDATED_AT = null on the model', function (): void {
     expect(ActivityLogEntry::UPDATED_AT)->toBeNull();
 });
-
-it('persists tenant_id when provided (Phase 5 forward-ready)', function (): void {
-    $entry = ActivityLogEntry::create([
-        'tenant_id' => 'tenant-zeta',
-        'form_handle' => 'newsletter',
-        'submission_id' => 's-1',
-        'status' => 'success',
-        'payload' => [],
-        'error_message' => null,
-    ]);
-
-    expect($entry->fresh()->tenant_id)->toBe('tenant-zeta');
-});

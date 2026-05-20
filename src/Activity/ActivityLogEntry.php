@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Concept7\StatamicMailerLite\Activity;
 
-use Concept7\StatamicMailerLite\Storage\StorageMode;
-use Concept7\StatamicMailerLite\Storage\TenancyDetector;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
  * @property string $id
- * @property ?string $tenant_id
  * @property string $form_handle
  * @property ?string $submission_id
  * @property string $status
@@ -33,7 +30,6 @@ final class ActivityLogEntry extends Model
      * @var list<string>
      */
     protected $fillable = [
-        'tenant_id',
         'form_handle',
         'submission_id',
         'status',
@@ -50,23 +46,5 @@ final class ActivityLogEntry extends Model
             'payload' => 'array',
             'created_at' => 'datetime',
         ];
-    }
-
-    /**
-     * Mode-aware connection routing — per-tenant DB connection in SpatieDatabase mode,
-     * default connection on Mode A and SpatieFile.
-     *
-     * See documentation.md § Phase 5 D-05 + § Threats T-ACTIVITY-LOG-DOUBLE-MIGRATION.
-     */
-    public function getConnectionName(): ?string
-    {
-        if (TenancyDetector::resolveStorageMode() === StorageMode::SpatieDatabase) {
-            // Defense-in-depth: fall back to default connection if config is non-string.
-            $tenantConnection = config('multitenancy.tenant_database_connection_name');
-
-            return is_string($tenantConnection) ? $tenantConnection : config('database.default');
-        }
-
-        return config('database.default');
     }
 }

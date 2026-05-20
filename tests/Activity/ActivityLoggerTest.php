@@ -48,19 +48,17 @@ it('exposes log as the only public method with the locked six-parameter signatur
 
     $method = new ReflectionMethod(ActivityLogger::class, 'log');
     $params = $method->getParameters();
-    expect($params)->toHaveCount(6);
-    expect($params[0]->getName())->toBe('tenantId');
-    expect((string) $params[0]->getType())->toBe('?string');
-    expect($params[1]->getName())->toBe('formHandle');
-    expect((string) $params[1]->getType())->toBe('string');
-    expect($params[2]->getName())->toBe('submissionId');
-    expect((string) $params[2]->getType())->toBe('?string');
-    expect($params[3]->getName())->toBe('status');
-    expect((string) $params[3]->getType())->toBe('string');
-    expect($params[4]->getName())->toBe('payload');
-    expect((string) $params[4]->getType())->toBe('array');
-    expect($params[5]->getName())->toBe('errorMessage');
-    expect((string) $params[5]->getType())->toBe('?string');
+    expect($params)->toHaveCount(5);
+    expect($params[0]->getName())->toBe('formHandle');
+    expect((string) $params[0]->getType())->toBe('string');
+    expect($params[1]->getName())->toBe('submissionId');
+    expect((string) $params[1]->getType())->toBe('?string');
+    expect($params[2]->getName())->toBe('status');
+    expect((string) $params[2]->getType())->toBe('string');
+    expect($params[3]->getName())->toBe('payload');
+    expect((string) $params[3]->getType())->toBe('array');
+    expect($params[4]->getName())->toBe('errorMessage');
+    expect((string) $params[4]->getType())->toBe('?string');
     expect((string) $method->getReturnType())->toBe('void');
 });
 
@@ -68,7 +66,6 @@ it('persists a success row with all six columns populated and payload as array',
     $logger = app(ActivityLogger::class);
 
     $logger->log(
-        tenantId: null,
         formHandle: 'contact',
         submissionId: 'sub-001',
         status: 'success',
@@ -80,7 +77,6 @@ it('persists a success row with all six columns populated and payload as array',
     expect($entries)->toHaveCount(1);
 
     $row = $entries->first();
-    expect($row->tenant_id)->toBeNull();
     expect($row->form_handle)->toBe('contact');
     expect($row->submission_id)->toBe('sub-001');
     expect($row->status)->toBe('success');
@@ -94,7 +90,6 @@ it('persists a transient_failure row with errorMessage', function (): void {
     $logger = app(ActivityLogger::class);
 
     $logger->log(
-        tenantId: null,
         formHandle: 'newsletter',
         submissionId: 'sub-002',
         status: 'transient_failure',
@@ -112,7 +107,6 @@ it('persists a permanent_failure row with null submissionId', function (): void 
     $logger = app(ActivityLogger::class);
 
     $logger->log(
-        tenantId: 'tenant-zeta',
         formHandle: 'support',
         submissionId: null,
         status: 'permanent_failure',
@@ -123,7 +117,6 @@ it('persists a permanent_failure row with null submissionId', function (): void 
     $row = ActivityLogEntry::query()->where('status', 'permanent_failure')->first();
     expect($row)->not->toBeNull();
     expect($row->submission_id)->toBeNull();
-    expect($row->tenant_id)->toBe('tenant-zeta');
     expect($row->error_message)->toBe('API key not configured');
 });
 
@@ -131,7 +124,6 @@ it('redacts the payload before persistence', function (): void {
     $logger = app(ActivityLogger::class);
 
     $logger->log(
-        tenantId: null,
         formHandle: 'signup',
         submissionId: 'sub-redact',
         status: 'success',
@@ -154,8 +146,8 @@ it('redacts the payload before persistence', function (): void {
 it('writes new rows for each call (append-only — D-17)', function (): void {
     $logger = app(ActivityLogger::class);
 
-    $logger->log(null, 'a', 'sub-1', 'transient_failure', [], 'temp');
-    $logger->log(null, 'a', 'sub-1', 'success', [], null);
+    $logger->log('a', 'sub-1', 'transient_failure', [], 'temp');
+    $logger->log('a', 'sub-1', 'success', [], null);
 
     $rows = ActivityLogEntry::query()->where('submission_id', 'sub-1')->get();
     expect($rows)->toHaveCount(2);
@@ -182,7 +174,7 @@ it('does not swallow exceptions when persistence fails (RESEARCH §Threat-patter
         // to assert any exception bubbles out. The point is: the logger does NOT
         // catch (RESEARCH §Threat-pattern — silent failure would mask sync failures).
         expect(
-            fn () => $logger->log(null, 'a', 'sub-x', 'success', [], null),
+            fn () => $logger->log('a', 'sub-x', 'success', [], null),
         )->toThrow(Exception::class);
     } finally {
         // Re-run the addon's migration so subsequent tests (under any order)

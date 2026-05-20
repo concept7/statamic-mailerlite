@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Concept7\StatamicMailerLite\CP;
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
-use Concept7\StatamicMailerLite\CP\Concerns\EnsuresCurrentTenant;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
 use Concept7\StatamicMailerLite\Sync\SyncSubscriberJob;
 use Illuminate\Http\JsonResponse;
@@ -23,8 +22,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 class RetryController extends CpController
 {
-    use EnsuresCurrentTenant;
-
     /**
      * Statamic binds {form} to a FormContract via Form::find() and 404s on null before
      * the controller runs. URL segment is `{log}` (not `{entry}`) — `entry` is bound to
@@ -32,8 +29,6 @@ class RetryController extends CpController
      */
     public function store(FormContract $form, string $log): JsonResponse
     {
-        $this->ensureCurrentTenant();
-
         $row = ActivityLogEntry::query()->find($log);
 
         if ($row === null) {
@@ -70,7 +65,6 @@ class RetryController extends CpController
             submissionId: $submissionId,
             formHandle: $row->form_handle,
             submissionData: is_array($row->payload) ? $row->payload : [],
-            tenantId: $row->tenant_id,
         );
 
         return response()->json([

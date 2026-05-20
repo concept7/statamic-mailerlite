@@ -37,27 +37,6 @@ final class SubmissionCreatedListener
             (string) $event->submission->id(),
             $handle,
             $submissionData,
-            $this->resolveTenantId(),
         );
-    }
-
-    /**
-     * Resolve the current tenant ID, or null when Spatie isn't bound or no tenant is current.
-     *
-     * Uses `app()->bound(Multitenancy::class)` (not class_exists) so dev-dep autoload doesn't
-     * trigger a TypeError on Mode A.
-     *
-     * See documentation.md § Phase 5 D-10 + D-13.
-     */
-    private function resolveTenantId(): ?string
-    {
-        if (! app()->bound(\Spatie\Multitenancy\Multitenancy::class)) {
-            return null;
-        }
-
-        $tenant = \Spatie\Multitenancy\Models\Tenant::current();
-        $key = $tenant?->getKey();
-
-        return $key === null ? null : (string) $key;
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Concept7\StatamicMailerLite\CP;
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
-use Concept7\StatamicMailerLite\CP\Concerns\EnsuresCurrentTenant;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Statamic\Contracts\Forms\Form as FormContract;
@@ -18,16 +17,12 @@ use Statamic\Http\Controllers\CP\CpController;
  */
 class ActivityController extends CpController
 {
-    use EnsuresCurrentTenant;
-
     /**
      * Statamic binds {form} to a FormContract via Form::find() and 404s on null before
      * the controller runs — the parameter type must match the binding.
      */
     public function show(FormContract $form): InertiaResponse
     {
-        $this->ensureCurrentTenant();
-
         $handle = $form->handle();
 
         // WR-05: cap at 500 rows to bound the Inertia payload — see documentation.md § Phase 4 WR-05.

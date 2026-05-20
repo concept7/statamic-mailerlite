@@ -48,17 +48,15 @@ it('declares constructor with exactly four public readonly parameters in the loc
     expect($constructor)->not->toBeNull();
     $params = $constructor->getParameters();
 
-    expect($params)->toHaveCount(4);
+    expect($params)->toHaveCount(3);
     expect($params[0]->getName())->toBe('submissionId');
     expect((string) $params[0]->getType())->toBe('string');
     expect($params[1]->getName())->toBe('formHandle');
     expect((string) $params[1]->getType())->toBe('string');
     expect($params[2]->getName())->toBe('submissionData');
     expect((string) $params[2]->getType())->toBe('?array');
-    expect($params[3]->getName())->toBe('tenantId');
-    expect((string) $params[3]->getType())->toBe('?string');
 
-    // All four params are public readonly (constructor promotion).
+    // All three params are public readonly (constructor promotion).
     foreach ($params as $param) {
         $property = $reflection->getProperty($param->getName());
         expect($property->isReadOnly())->toBeTrue();

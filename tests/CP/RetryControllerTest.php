@@ -106,10 +106,9 @@ function bindRetryDriver(string $handle, array $config = ['enabled' => true, 'gr
     return $driver;
 }
 
-function makeRetryFailureEntry(string $formHandle = 'contact', ?string $tenantId = null): ActivityLogEntry
+function makeRetryFailureEntry(string $formHandle = 'contact'): ActivityLogEntry
 {
     return ActivityLogEntry::create([
-        'tenant_id' => $tenantId,
         'form_handle' => $formHandle,
         'submission_id' => 'sub-original',
         'status' => 'permanent_failure',
@@ -136,8 +135,7 @@ it('store() dispatches SyncSubscriberJob with submissionData = stored payload (C
 
     Bus::assertDispatched(SyncSubscriberJob::class, function (SyncSubscriberJob $job) use ($entry): bool {
         return $job->formHandle === 'contact'
-            && $job->submissionData === $entry->payload
-            && $job->tenantId === $entry->tenant_id;
+            && $job->submissionData === $entry->payload;
     });
 });
 
@@ -166,20 +164,6 @@ it('store() does NOT pass null as submissionData — guards against re-running m
 
     Bus::assertDispatched(SyncSubscriberJob::class, function (SyncSubscriberJob $job): bool {
         return $job->submissionData !== null && is_array($job->submissionData);
-    });
-});
-
-it('store() preserves entry tenant_id when dispatching the job (Phase 5 readiness)', function (): void {
-    Bus::fake();
-    bindRetryForm('contact');
-    bindRetryDriver('contact');
-    $entry = makeRetryFailureEntry('contact', 'tenant-a');
-
-    $this->actingAs(makeRetryPermittedUser(), 'web')
-        ->post(cp_route('mailerlite.activity.retry', ['form' => 'contact', 'log' => $entry->id]));
-
-    Bus::assertDispatched(SyncSubscriberJob::class, function (SyncSubscriberJob $job): bool {
-        return $job->tenantId === 'tenant-a';
     });
 });
 
@@ -266,7 +250,6 @@ it('store() falls back to retry-{row->id} when stored submission_id is empty str
     bindRetryForm('contact');
     bindRetryDriver('contact');
     $entry = ActivityLogEntry::create([
-        'tenant_id' => null,
         'form_handle' => 'contact',
         'submission_id' => '', // empty-string original — possible for store: false forms
         'status' => 'permanent_failure',

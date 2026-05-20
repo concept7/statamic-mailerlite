@@ -21,7 +21,6 @@ final class ActivityLogger
      * @param  array<string, mixed>  $payload  Pre-redaction.
      */
     public function log(
-        ?string $tenantId,
         string $formHandle,
         ?string $submissionId,
         string $status,
@@ -29,7 +28,6 @@ final class ActivityLogger
         ?string $errorMessage,
     ): void {
         ActivityLogEntry::create([
-            'tenant_id' => $tenantId,
             'form_handle' => $formHandle,
             'submission_id' => $submissionId,
             'status' => $status,

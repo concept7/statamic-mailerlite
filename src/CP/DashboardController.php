@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Concept7\StatamicMailerLite\CP;
 
-use Concept7\StatamicMailerLite\CP\Concerns\EnsuresCurrentTenant;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -18,12 +17,8 @@ use Statamic\Http\Controllers\CP\CpController;
  */
 class DashboardController extends CpController
 {
-    use EnsuresCurrentTenant;
-
     public function index(StorageDriverInterface $driver, FormHealthSummary $summary): InertiaResponse
     {
-        $this->ensureCurrentTenant();
-
         $stats = $summary->allByFormHandle();
         $allConfigs = $driver->allFormConfigs();
 

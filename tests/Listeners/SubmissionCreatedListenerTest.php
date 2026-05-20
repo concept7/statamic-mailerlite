@@ -38,8 +38,7 @@ it('dispatches SyncSubscriberJob when MailerLite is enabled for the form (store:
     Bus::assertDispatched(SyncSubscriberJob::class, function (SyncSubscriberJob $job): bool {
         return $job->submissionId === 'sub-001'
             && $job->formHandle === 'contact'
-            && $job->submissionData === null  // Q1 — store: true means data is null
-            && $job->tenantId === null;
+            && $job->submissionData === null;  // Q1 — store: true means data is null
     });
 });
 

@@ -9,8 +9,6 @@ use Concept7\StatamicMailerLite\MailerLite\Contracts\MailerLiteServiceInterface;
 use Concept7\StatamicMailerLite\MailerLite\MailerLiteService;
 use Concept7\StatamicMailerLite\Storage\AddonYamlDriver;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
-use Concept7\StatamicMailerLite\Storage\StorageMode;
-use Concept7\StatamicMailerLite\Storage\TenancyDetector;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
@@ -34,32 +32,18 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     ];
 
     /**
-     * Register the storage-driver container binding (scoped per request/job) plus
-     * the stateless service singletons.
+     * Register storage-driver and stateless service bindings.
      *
-     * Consume only via app(StorageDriverInterface::class) / constructor injection —
-     * static accessors bypass forgetScopedInstances() and break tenant isolation.
-     *
-     * See documentation.md § Phase 1 STOR-03 + D-10 + D-11 + § Phase 5 D-15 + D-16
-     * + § Threats T-TENANT-LEAK-VIA-SINGLETON + T-FACADE-CACHE-LEAK.
+     * See documentation.md § Phase 1 STOR-03 + D-10 + D-11 + § Phase 2 D-20.
      */
     public function register(): void
     {
         parent::register();
 
-        $this->app->scoped(StorageDriverInterface::class, function ($app): StorageDriverInterface {
-            // All three arms delegate to AddonYamlDriver per Phase 5 D-15 + D-16.
-            // Arms kept separate (not collapsed) so adding a fourth StorageMode case
-            // surfaces as a PHPStan exhaustiveness error.
-            return match (TenancyDetector::resolveStorageMode()) {
-                StorageMode::Yaml => $app->make(AddonYamlDriver::class),
-                StorageMode::SpatieFile => $app->make(AddonYamlDriver::class),
-                StorageMode::SpatieDatabase => $app->make(AddonYamlDriver::class),
-            };
-        });
+        $this->app->scoped(StorageDriverInterface::class, AddonYamlDriver::class);
 
-        // Stateless singletons — Phase 2 D-20. Interface->concrete binding lets the Job
-        // type-hint the interface and tests mock it (final classes can't be Mockery-mocked).
+        // Interface->concrete binding lets the Job type-hint the interface and tests
+        // mock it (final classes can't be Mockery-mocked).
         $this->app->singleton(MailerLiteServiceInterface::class, MailerLiteService::class);
         $this->app->singleton(ActivityLogger::class);
     }
