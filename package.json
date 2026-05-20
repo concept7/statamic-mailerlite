@@ -1,15 +1,16 @@
 {
-    "private": true,
-    "type": "module",
-    "scripts": {
-        "dev": "vite",
-        "build": "vite build"
-    },
-    "dependencies": {
-        "@statamic/cms": "file:./vendor/statamic/cms/resources/dist-package"
-    },
-    "devDependencies": {
-        "laravel-vite-plugin": "^2.0.0",
-        "vite": "^7.0.0"
-    }
+  "name": "concept7-statamic-mailerlite-cp",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Vite-built CP bundle for the Concept7 Statamic MailerLite addon. Vue is externalized to window.Vue (Statamic's runtime) via the inlined statamicExternals plugin in vite.config.js.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && cd ../../.. && php artisan vendor:publish --provider=\"Concept7\\\\StatamicMailerLite\\\\StatamicMailerLiteServiceProvider\" --force",
+    "build:vite": "vite build"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite": "^8.0.0"
+  }
 }

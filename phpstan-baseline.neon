@@ -1,0 +1,3 @@
+# PHPStan baseline — empty (Phase 4 forward-ref entries resolved as classes land).
+parameters:
+    ignoreErrors: []

@@ -8,3 +8,12 @@ parameters:
     tmpDir: build/phpstan
     stubFiles:
         - phpstan-stubs/AddonServiceProvider.stub
+    # The upstream PHPDoc on Statamic\Facades\Addon::get() declares a
+    # non-nullable return, but Statamic\Addons\AddonRepository::get() is
+    # implemented as $this->all()->get($id) — Collection::get returns null
+    # for missing keys. The defensive null-guards in
+    # Concept7\StatamicMailerLite\Storage\AddonYamlDriver (D-12 lenient-read /
+    # D-13 loud-write) target exactly that real-world null branch, so we
+    # opt out of treating PHPDoc-declared types as certain at the strict
+    # comparison level.
+    treatPhpDocTypesAsCertain: false
