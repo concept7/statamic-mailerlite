@@ -20,7 +20,7 @@ When a visitor submits a Statamic form that has the MailerLite integration enabl
 - **Multi-tenant aware** — auto-detects whether `spatie/laravel-multitenancy` is installed and routes storage accordingly:
   - **Plain Statamic** — single global API key, per-form config in addon YAML (`Addon::setting('forms')`).
   - **Spatie file driver** — per-tenant YAML inside each tenant's storage directory.
-  - **Spatie DB driver** — per-tenant DB row in the `mailerlite_activity_log` table (migrations included).
+  - **Spatie DB driver** — per-tenant configuration row; the activity log table is migrated into each tenant's database.
 - **Reusable fieldtypes** — `MailerLiteField` and `MailerLiteGroups` are Relationship-based fieldtypes that fetch live custom fields and groups directly from the MailerLite API, so you never have to hand-sync available options.
 
 ## Requirements
@@ -36,14 +36,13 @@ When a visitor submits a Statamic form that has the MailerLite integration enabl
 composer require concept7/statamic-mailerlite
 ```
 
-If the host site already runs `spatie/laravel-multitenancy`, publish the tenant-scoped activity-log migration:
+Run the activity-log migration — required on every install, including plain Statamic mode:
 
 ```bash
-php artisan vendor:publish --tag="statamic-mailerlite-migrations"
-php artisan migrate --path=database/migrations/tenant
+php artisan migrate
 ```
 
-On plain Statamic sites (no multi-tenancy) the addon's storage backend is YAML-based and needs no migrations.
+The activity log is always database-backed. (In plain Statamic mode the API key and per-form config are stored in addon YAML, but every sync attempt is logged to the `mailerlite_activity_log` table so the Dashboard and per-form Activity views can render.)
 
 Publish (and re-publish) the compiled CP frontend assets:
 
@@ -52,6 +51,16 @@ php artisan vendor:publish --provider="Concept7\\StatamicMailerLite\\StatamicMai
 ```
 
 The `--force` flag is required when upgrading — the Vite manifest hash changes on every release.
+
+### Multi-tenant hosts
+
+For hosts running `spatie/laravel-multitenancy`, tenant-scoped variants of the activity-log migration ship under `database/migrations/tenant/`. Wire them into your tenant migration runner per Spatie's documentation — each tenant's database needs its own `mailerlite_activity_log` table.
+
+If you want to customise the migrations before running them, publish them first:
+
+```bash
+php artisan vendor:publish --tag="statamic-mailerlite-migrations"
+```
 
 ## Configuration
 
@@ -75,7 +84,7 @@ The addon auto-detects whether `\Spatie\Multitenancy\Multitenancy` is present in
 
 - **Absent** → all form configs and the API key live in addon YAML (a single global key).
 - **Present (file driver)** → per-tenant YAML files inside each tenant's storage directory. Tenant isolation is enforced by Spatie's tenant resolver — no tenant can read another's API key, mappings, or activity log.
-- **Present (database driver)** → per-tenant DB rows. Migrations for both the landlord and tenant connections ship in `database/migrations/`.
+- **Present (database driver)** → per-tenant configuration rows. Migrations for both the landlord and tenant connections ship in `database/migrations/`.
 
 Sync jobs are tenant-aware: the dispatched `SyncSubscriberJob` re-resolves the current tenant inside `handle()` (never at dispatch time), so re-queued jobs always sync to the right MailerLite account.
 
