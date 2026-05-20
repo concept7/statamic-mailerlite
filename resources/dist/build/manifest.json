@@ -1,8 +1,0 @@
-{
-  "resources/js/addon.js": {
-    "file": "assets/addon-e4Zwj-7O.js",
-    "name": "addon",
-    "src": "resources/js/addon.js",
-    "isEntry": true
-  }
-}

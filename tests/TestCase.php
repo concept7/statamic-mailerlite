@@ -1,33 +1,39 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Concept7\StatamicMailerLite\Tests;
 
 use Concept7\StatamicMailerLite\StatamicMailerLiteServiceProvider;
-use Orchestra\Testbench\TestCase as Orchestra;
-use Statamic\Providers\StatamicServiceProvider;
-use Statamic\Statamic;
+use Illuminate\Foundation\Application;
+use Statamic\Testing\AddonTestCase as BaseTestCase;
 
-class TestCase extends Orchestra
+abstract class TestCase extends BaseTestCase
 {
-    protected function getPackageProviders($app)
-    {
-        return [
-            StatamicServiceProvider::class,
-            StatamicMailerLiteServiceProvider::class,
-        ];
-    }
+    protected string $addonServiceProvider = StatamicMailerLiteServiceProvider::class;
 
-    protected function getPackageAliases($app)
+    /**
+     * Set deterministic test config. APP_KEY is no longer load-bearing (Phase 6 D-03
+     * removed the Crypt encryption boundary) but keeping the deterministic value
+     * avoids spurious test-env churn.
+     *
+     * The $app parameter intentionally remains untyped on the signature —
+     * Statamic\Testing\AddonTestCase (and its Orchestra Testbench parent) declares
+     * it untyped, and PHP's LSP-style signature compatibility check rejects
+     * narrowing it to Application here. PHPDoc carries the intent.
+     *
+     * @param  Application  $app
+     */
+    protected function getEnvironmentSetUp($app): void
     {
-        return [
-            'Statamic' => Statamic::class,
-        ];
-    }
+        parent::getEnvironmentSetUp($app);
 
-    public function getEnvironmentSetUp($app)
-    {
-        $app['config']->set('database.default', 'testing');
-        $app['config']->set('statamic.stache.watcher', false);
-        $app['config']->set('statamic.stache.stores', []);
+        $app['config']->set('app.key', 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF');
+
+        // Phase 3 / CP HTTP tests — tests create multiple Statamic users
+        // (permitted, super, non-permitted). Statamic's CP CountUsers middleware
+        // throws StatamicProRequiredException when user count > 1 and pro = false.
+        // Enable pro for the test environment so HTTP tests can create multiple users.
+        $app['config']->set('statamic.editions.pro', true);
     }
 }
