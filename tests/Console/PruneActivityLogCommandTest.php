@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-
-uses(RefreshDatabase::class);
 
 afterEach(function (): void {
     Mockery::close();
@@ -20,64 +17,37 @@ it('command signature is mailerlite:prune-activity-log', function (): void {
 });
 
 it('command --days option defaults to 90', function (): void {
-    // Row at exactly 89 days old — should NOT be pruned (default 90).
-    $young = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'y',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    $young->created_at = Carbon::now()->subDays(89);
-    $young->save();
-
-    // Row at 91 days old — should be pruned.
-    $old = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'o',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    $old->created_at = Carbon::now()->subDays(91);
-    $old->save();
+    seedActivityLogEntry(['submission_id' => 'y'], Carbon::now()->subDays(89));
+    seedActivityLogEntry(['submission_id' => 'o'], Carbon::now()->subDays(91));
 
     $this->artisan('mailerlite:prune-activity-log')
         ->assertExitCode(0);
 
-    expect(ActivityLogEntry::query()->where('submission_id', 'y')->exists())->toBeTrue();
-    expect(ActivityLogEntry::query()->where('submission_id', 'o')->exists())->toBeFalse();
+    $surviving = ActivityLogEntry::all();
+    expect($surviving->contains('submission_id', 'y'))->toBeTrue();
+    expect($surviving->contains('submission_id', 'o'))->toBeFalse();
 });
 
 it('command deletes rows older than --days days', function (): void {
-    $row = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'old-row',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    $row->created_at = Carbon::now()->subDays(10);
-    $row->save();
+    seedActivityLogEntry(['submission_id' => 'old-row'], Carbon::now()->subDays(10));
 
     $this->artisan('mailerlite:prune-activity-log', ['--days' => 5])
         ->assertExitCode(0);
 
-    expect(ActivityLogEntry::query()->where('submission_id', 'old-row')->exists())->toBeFalse();
+    expect(ActivityLogEntry::all()->contains('submission_id', 'old-row'))->toBeFalse();
 });
 
 it('command does NOT delete rows newer than --days days', function (): void {
-    $row = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'fresh-row',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    $row->created_at = Carbon::now()->subDays(2);
-    $row->save();
+    seedActivityLogEntry(['submission_id' => 'fresh-row'], Carbon::now()->subDays(2));
 
     $this->artisan('mailerlite:prune-activity-log', ['--days' => 5])
         ->assertExitCode(0);
 
-    expect(ActivityLogEntry::query()->where('submission_id', 'fresh-row')->exists())->toBeTrue();
+    expect(ActivityLogEntry::all()->contains('submission_id', 'fresh-row'))->toBeTrue();
 });
 
 it('command output reports number of deleted rows', function (): void {
-    $row = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'r',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    $row->created_at = Carbon::now()->subDays(100);
-    $row->save();
+    seedActivityLogEntry(['submission_id' => 'r'], Carbon::now()->subDays(100));
 
     $this->artisan('mailerlite:prune-activity-log', ['--days' => 90])
         ->expectsOutput('Pruned 1 activity log entries older than 90 days.')

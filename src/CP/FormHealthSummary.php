@@ -12,7 +12,11 @@ use stdClass;
 /**
  * Read-model for the dashboard's per-form health aggregate.
  *
- * See documentation.md § Phase 4 D-01..D-04 (sort, failure window, rolling 24h).
+ * In-memory reduce over the JSONL store now that the activity log is file-backed
+ * (Phase 6 D-04). Was SQL aggregation under Eloquent — kept the same projection
+ * shape so the Vue dashboard need not change.
+ *
+ * See documentation.md § Phase 4 D-01..D-04 + § Phase 6 D-04.
  */
 final class FormHealthSummary
 {
@@ -25,31 +29,30 @@ final class FormHealthSummary
     {
         $since = Carbon::now()->subHours(24);
 
-        /** @var Collection<int, ActivityLogEntry> $rows */
-        $rows = ActivityLogEntry::query()
-            ->selectRaw('form_handle')
-            ->selectRaw('MAX(created_at) as last_sync')
-            ->selectRaw(
-                'SUM(CASE WHEN status IN (?, ?) AND created_at >= ? THEN 1 ELSE 0 END) as failure_count_24h',
-                ['permanent_failure', 'transient_failure', $since],
-            )
+        return ActivityLogEntry::all()
             ->groupBy('form_handle')
-            ->get();
-
-        // Project each Eloquent row into the documented stdClass shape.
-        return $rows
-            ->mapWithKeys(function (ActivityLogEntry $row): array {
+            ->mapWithKeys(function (Collection $rowsForForm, string|int $handle) use ($since): array {
                 $projection = new stdClass;
-                $projection->form_handle = (string) $row->getAttribute('form_handle');
-                $lastSync = $row->getAttribute('last_sync');
-                // BL-01: normalize MAX(created_at) (which bypasses $casts) to ISO-8601 UTC
-                // so the front-end's Date() parses an unambiguous instant. See § Phase 4 BL-01.
-                $projection->last_sync = $lastSync === null
-                    ? null
-                    : Carbon::parse((string) $lastSync, 'UTC')->toIso8601String();
-                $projection->failure_count_24h = (int) $row->getAttribute('failure_count_24h');
+                $projection->form_handle = (string) $handle;
 
-                return [$projection->form_handle => $projection];
+                /** @var ActivityLogEntry|null $latest */
+                $latest = $rowsForForm->sortByDesc(fn (ActivityLogEntry $row): int => $row->created_at->getTimestamp())->first();
+                // BL-01: normalize to ISO-8601 UTC so the front-end's Date() parses an
+                // unambiguous instant. See § Phase 4 BL-01.
+                $projection->last_sync = $latest === null
+                    ? null
+                    : $latest->created_at->copy()->utc()->toIso8601String();
+
+                $projection->failure_count_24h = $rowsForForm
+                    ->filter(static fn (ActivityLogEntry $row): bool => in_array(
+                        $row->status,
+                        ['permanent_failure', 'transient_failure'],
+                        true,
+                    ))
+                    ->filter(static fn (ActivityLogEntry $row): bool => $row->created_at->greaterThanOrEqualTo($since))
+                    ->count();
+
+                return [(string) $handle => $projection];
             });
     }
 }

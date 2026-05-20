@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Concept7\StatamicMailerLite\Activity\ActivityLogger;
+use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
 use Concept7\StatamicMailerLite\MailerLite\Contracts\MailerLiteServiceInterface;
 use Concept7\StatamicMailerLite\MailerLite\Exceptions\MailerLiteHttpException;
 use Concept7\StatamicMailerLite\MailerLite\Exceptions\MailerLiteValidationException;
@@ -11,15 +12,10 @@ use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
 use Concept7\StatamicMailerLite\Sync\SyncSubscriberJob;
 use Concept7\StatamicMailerLite\Tests\Sync\Fixtures\TestableSyncSubscriberJob;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Facades\Form;
 use Statamic\Forms\Submission as StatamicSubmission;
-
-uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     // Q1 Option A — tests use the in-memory `submissionData` path, so the Job's
@@ -313,7 +309,7 @@ it('Q1 Option A: when submissionData is non-null, does not load from disk (store
     // Should not throw despite submissionId not existing in any persisted form data.
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    expect(ActivityLogEntry::query()->where('submission_id', 'in-memory-only')->count())->toBe(1);
+    expect(ActivityLogEntry::all()->where('submission_id', 'in-memory-only')->count())->toBe(1);
 });
 
 it('CR-01: resolves email field name from config[email_field] when set', function (): void {
@@ -340,7 +336,7 @@ it('CR-01: resolves email field name from config[email_field] when set', functio
 
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-cr01-custom')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr01-custom');
     expect($row)->not->toBeNull();
     expect($row->status)->toBe('success');
 });
@@ -372,7 +368,7 @@ it('CR-01: classifies missing/empty email as permanent_failure with actionable m
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
     expect($job->failedWith->getMessage())->toContain('email_address');
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-cr01-missing')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr01-missing');
     expect($row)->not->toBeNull();
     expect($row->status)->toBe('permanent_failure');
     expect($row->error_message)->toContain('email_address');
@@ -405,7 +401,7 @@ it('CR-02: classifies malformed fields[] entry (missing mailerlite_field) as per
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
     expect($job->failedWith->getMessage())->toContain('Malformed');
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-cr02-malformed')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr02-malformed');
     expect($row)->not->toBeNull();
     expect($row->status)->toBe('permanent_failure');
 });
@@ -436,7 +432,7 @@ it('CR-02: classifies malformed fields[] entry (non-string form_field) as perman
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-cr02-nonstring')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr02-nonstring');
     expect($row->status)->toBe('permanent_failure');
 });
 
@@ -464,7 +460,7 @@ it('CR-02: classifies non-array fields config as permanent_failure', function ()
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-cr02-notarray')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr02-notarray');
     expect($row->status)->toBe('permanent_failure');
 });
 
@@ -522,22 +518,24 @@ it('writes payload through the redactor before persistence (D-18 chain)', functi
 
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-redact')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-redact');
     expect($row)->not->toBeNull();
     expect($row->payload)->not->toHaveKey('password'); // top-level: redacted
 });
 
 it('SYNC-XX: activity-log write failure in finally degrades to Log::warning — never propagates to submitter', function (): void {
     // Regression test for the stacked failure observed in Phase 03 UAT:
-    // When activity-log INSERT fails (DB down, schema drift), the exception
-    // must NOT escape the job and reach the HTTP response. The submitter
-    // must see success. The failure is logged at Log::warning level instead.
+    // When the activity-log write fails (Phase 6 D-04 file-backed: disk full,
+    // permissions, parent-dir-is-a-file), the exception must NOT escape the
+    // job and reach the HTTP response. The submitter must see success.
+    // The failure is logged at Log::warning level instead.
     //
-    // ActivityLogger is final — cannot Mockery-mock. We drop the table so the
-    // real ActivityLogger.log() raises a QueryException, exercising the same
-    // code path as a production DB-down scenario.
+    // ActivityLogger is final — cannot Mockery-mock. We point the store at an
+    // unwritable path (parent is a regular file, not a dir) so the real
+    // ActivityLogger.log() raises an ErrorException from file_put_contents.
 
-    Schema::drop('mailerlite_activity_log');
+    $blocker = tempnam(sys_get_temp_dir(), 'ml-block-');
+    ActivityLogStore::$pathOverride = $blocker.'/activity-log.jsonl';
 
     try {
         $driver = Mockery::mock(StorageDriverInterface::class);
@@ -577,28 +575,23 @@ it('SYNC-XX: activity-log write failure in finally degrades to Log::warning — 
                 }),
             );
     } finally {
-        // Re-create the table so subsequent tests see it. RefreshDatabase
-        // migrates between tests but Schema::drop is DDL and auto-committed
-        // outside the transaction — explicit re-creation is required.
-        Artisan::call('migrate', [
-            '--path' => 'addons/concept7/statamic-mailerlite/database/migrations',
-            '--realpath' => false,
-            '--force' => true,
-        ]);
+        @unlink($blocker);
+        ActivityLogStore::$pathOverride = null;
     }
 });
 
 it('SYNC-XX: activity-log write failure during permanent_failure path degrades to Log::warning', function (): void {
     // The stacked-failure scenario from the UAT bug report: validation throws ->
-    // catch arm sets permanent_failure -> finally tries to log -> DB is down ->
+    // catch arm sets permanent_failure -> finally tries to log -> log write fails ->
     // previously this escaped to the HTTP response. Now it must not.
     //
-    // ActivityLogger is final — cannot Mockery-mock. We drop the table so the
-    // real ActivityLogger.log() raises a QueryException, exercising the same
-    // code path as a production DB-down scenario. The validation exception
-    // (WR-04 re-throw) IS still surfaced; the DB exception is NOT.
+    // ActivityLogger is final — cannot Mockery-mock. Point the file-backed store
+    // (Phase 6 D-04) at an unwritable path so file_put_contents raises an
+    // ErrorException — same code path the job's degrade-arm must catch. The
+    // validation exception (WR-04 re-throw) IS still surfaced; the I/O exception is NOT.
 
-    Schema::drop('mailerlite_activity_log');
+    $blocker = tempnam(sys_get_temp_dir(), 'ml-block-');
+    ActivityLogStore::$pathOverride = $blocker.'/activity-log.jsonl';
 
     try {
         $driver = Mockery::mock(StorageDriverInterface::class);
@@ -639,11 +632,8 @@ it('SYNC-XX: activity-log write failure during permanent_failure path degrades t
                 }),
             );
     } finally {
-        Artisan::call('migrate', [
-            '--path' => 'addons/concept7/statamic-mailerlite/database/migrations',
-            '--realpath' => false,
-            '--force' => true,
-        ]);
+        @unlink($blocker);
+        ActivityLogStore::$pathOverride = null;
     }
 });
 
@@ -694,7 +684,7 @@ it('post-mapped path still writes a success activity_log row in the finally bloc
 
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'retry-yyy')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'retry-yyy');
     expect($row)->not->toBeNull();
     expect($row->status)->toBe('success');
 });
@@ -716,7 +706,7 @@ it('post-mapped path raises permanent_failure when email key is empty in the sto
     expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class);
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'retry-empty-email')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'retry-empty-email');
     expect($row)->not->toBeNull();
     expect($row->status)->toBe('permanent_failure');
     expect($row->error_message)->toContain('empty email');

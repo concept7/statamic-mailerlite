@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Concept7\StatamicMailerLite\Console\Commands;
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
+use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 
 /**
  * Auto-prune activity log rows older than --days days (default 90).
  *
  * Scheduled daily by the service provider. Auto-discovered from src/Console/Commands/.
- * See documentation.md § Phase 4 D-12.
+ *
+ * Implementation: full rewrite of the JSONL file keeping only rows with
+ * created_at >= cutoff. O(n) read + write — fine at v1.0 marketplace scale.
+ *
+ * See documentation.md § Phase 4 D-12 + § Phase 6 D-04 (DB → JSONL).
  */
 final class PruneActivityLogCommand extends Command
 {
@@ -23,11 +29,11 @@ final class PruneActivityLogCommand extends Command
     {
         $daysRaw = $this->option('days');
         $days = is_numeric($daysRaw) ? max(0, (int) $daysRaw) : 90;
-        $cutoff = now()->subDays($days);
+        $cutoff = Carbon::now()->subDays($days);
 
-        $deleted = ActivityLogEntry::query()
-            ->where('created_at', '<', $cutoff)
-            ->delete();
+        $deleted = ActivityLogStore::rewrite(
+            static fn (ActivityLogEntry $entry): bool => $entry->created_at->greaterThanOrEqualTo($cutoff),
+        );
 
         $this->info("Pruned {$deleted} activity log entries older than {$days} days.");
 

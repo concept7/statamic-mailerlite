@@ -13,10 +13,12 @@ final class ActivityLogger
     /**
      * Append a single activity-log row. Append-only; payload redacted before persistence.
      *
-     * Does NOT catch DB exceptions — propagate so failed-jobs table catches them. The
-     * job-side wrap in SyncSubscriberJob protects the form submitter from DB failures.
+     * Writes a JSON Lines entry to storage/app/concept7/mailerlite/activity-log.jsonl
+     * via ActivityLogStore. Filesystem failures (disk full, permissions) propagate so
+     * the job's finally block surfaces them; the job-side wrap in SyncSubscriberJob
+     * protects the form submitter from logger failures.
      *
-     * See documentation.md § Phase 2 D-16..D-19.
+     * See documentation.md § Phase 2 D-16..D-19 + § Phase 6 D-04 (DB → JSONL).
      *
      * @param  array<string, mixed>  $payload  Pre-redaction.
      */

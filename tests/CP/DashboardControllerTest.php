@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia;
 use Mockery\MockInterface;
@@ -12,8 +11,6 @@ use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Facades\Form;
 use Statamic\Facades\Role;
 use Statamic\Facades\User;
-
-uses(RefreshDatabase::class);
 
 afterEach(function (): void {
     Mockery::close();
@@ -155,16 +152,14 @@ it('index() failure_count_24h excludes success rows and rows older than 24h', fu
     bindDashboardDriver();
 
     // Older than 24h — must NOT count
-    $old = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's_old',
+    seedActivityLogEntry([
+        'form_handle' => 'contact', 'submission_id' => 's_old',
         'status' => 'permanent_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
-    $old->created_at = Carbon::now()->subHours(25);
-    $old->save();
+    ], Carbon::now()->subHours(25));
 
     // Recent failure — must count
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's_recent',
+    seedActivityLogEntry([
+        'form_handle' => 'contact', 'submission_id' => 's_recent',
         'status' => 'transient_failure', 'payload' => [], 'error_message' => 'x',
     ]);
 
@@ -177,19 +172,15 @@ it('index() last_sync is the MAX(created_at) for the form regardless of status',
     bindDashboardForms([makeDashboardForm('contact', 'Contact')]);
     bindDashboardDriver();
 
-    $earliest = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'a',
+    seedActivityLogEntry([
+        'form_handle' => 'contact', 'submission_id' => 'a',
         'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    $earliest->created_at = Carbon::now()->subMinutes(10);
-    $earliest->save();
+    ], Carbon::now()->subMinutes(10));
 
-    $latest = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'b',
+    seedActivityLogEntry([
+        'form_handle' => 'contact', 'submission_id' => 'b',
         'status' => 'permanent_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
-    $latest->created_at = Carbon::now()->subMinutes(2);
-    $latest->save();
+    ], Carbon::now()->subMinutes(2));
 
     $response = $this->actingAs(makeDashboardPermittedUser(), 'web')->get(cp_route('mailerlite.dashboard'));
     $response->assertInertia(fn (AssertableInertia $page) => $page->has('forms.0.last_sync'));

@@ -3,14 +3,11 @@
 declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
 use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Facades\Form;
 use Statamic\Facades\Role;
 use Statamic\Facades\User;
-
-uses(RefreshDatabase::class);
 
 afterEach(function (): void {
     Mockery::close();
@@ -103,19 +100,15 @@ it('show() returns Inertia component MailerLiteActivity for valid form handle', 
 it('show() entries are ordered by created_at DESC (newest first)', function (): void {
     bindActivityForm('contact', 'Contact');
 
-    $first = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'a',
+    $first = seedActivityLogEntry([
+        'form_handle' => 'contact', 'submission_id' => 'a',
         'status' => 'success', 'payload' => ['email' => 'a@b.com'], 'error_message' => null,
-    ]);
-    $first->created_at = now()->subMinutes(10);
-    $first->save();
+    ], now()->subMinutes(10));
 
-    $second = ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'b',
+    $second = seedActivityLogEntry([
+        'form_handle' => 'contact', 'submission_id' => 'b',
         'status' => 'permanent_failure', 'payload' => ['email' => 'b@b.com'], 'error_message' => 'x',
-    ]);
-    $second->created_at = now()->subMinutes(2);
-    $second->save();
+    ], now()->subMinutes(2));
 
     $this->actingAs(makeActivityPermittedUser(), 'web')
         ->get(cp_route('mailerlite.activity.show', ['form' => 'contact']))
@@ -170,7 +163,7 @@ it('show() can_retry is true for transient_failure and permanent_failure rows, f
         ->where('entries.2.can_retry', fn ($v) => is_bool($v)));
 
     // Verify the value mapping with explicit row inspection — fetch by status
-    $allEntries = ActivityLogEntry::where('form_handle', 'contact')->get();
+    $allEntries = ActivityLogEntry::all()->where('form_handle', 'contact');
     foreach ($allEntries as $entry) {
         $expectedCanRetry = in_array($entry->status, ['transient_failure', 'permanent_failure'], true);
         expect($expectedCanRetry)->toBe($entry->status !== 'success');

@@ -60,7 +60,8 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     {
         parent::boot();
 
-        $this->loadMigrationsFrom(__DIR__.'/../database/migrations/landlord');
+        // Activity log persists to a JSONL file on the storage disk now —
+        // no database migration. See documentation.md § Phase 6 D-04.
 
         Statamic::booted(function (): void {
             $this->registerCpPermission();

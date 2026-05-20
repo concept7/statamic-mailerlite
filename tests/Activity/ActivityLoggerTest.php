@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Concept7\StatamicMailerLite\Activity\ActivityLogger;
+use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
 use Concept7\StatamicMailerLite\Activity\PayloadRedactor;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schema;
 
-uses(RefreshDatabase::class);
+beforeEach(function (): void {
+    ActivityLogStore::clear();
+});
+
+afterEach(function (): void {
+    ActivityLogStore::clear();
+    ActivityLogStore::$pathOverride = null;
+});
 
 it('resolves ActivityLogger as a singleton via the container', function (): void {
     $first = app(ActivityLogger::class);
@@ -97,7 +102,7 @@ it('persists a transient_failure row with errorMessage', function (): void {
         errorMessage: 'connection timeout',
     );
 
-    $row = ActivityLogEntry::query()->where('status', 'transient_failure')->first();
+    $row = ActivityLogEntry::all()->firstWhere('status', 'transient_failure');
     expect($row)->not->toBeNull();
     expect($row->error_message)->toBe('connection timeout');
     expect($row->status)->toBe('transient_failure');
@@ -114,7 +119,7 @@ it('persists a permanent_failure row with null submissionId', function (): void 
         errorMessage: 'API key not configured',
     );
 
-    $row = ActivityLogEntry::query()->where('status', 'permanent_failure')->first();
+    $row = ActivityLogEntry::all()->firstWhere('status', 'permanent_failure');
     expect($row)->not->toBeNull();
     expect($row->submission_id)->toBeNull();
     expect($row->error_message)->toBe('API key not configured');
@@ -136,7 +141,7 @@ it('redacts the payload before persistence', function (): void {
         errorMessage: null,
     );
 
-    $row = ActivityLogEntry::query()->where('submission_id', 'sub-redact')->first();
+    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-redact');
     expect($row)->not->toBeNull();
     expect($row->payload)->toBe(['email' => 'jane@example.com', 'name' => 'Jane']);
     expect($row->payload)->not->toHaveKey('password');
@@ -149,43 +154,28 @@ it('writes new rows for each call (append-only — D-17)', function (): void {
     $logger->log('a', 'sub-1', 'transient_failure', [], 'temp');
     $logger->log('a', 'sub-1', 'success', [], null);
 
-    $rows = ActivityLogEntry::query()->where('submission_id', 'sub-1')->get();
+    $rows = ActivityLogEntry::all()->where('submission_id', 'sub-1');
     expect($rows)->toHaveCount(2);
     expect($rows->pluck('status')->all())->toContain('transient_failure', 'success');
 });
 
-it('does not swallow exceptions when persistence fails (RESEARCH §Threat-pattern)', function (): void {
-    // WR-02 fix: wrap Schema::drop in a try/finally so the migration is
-    // re-applied at the end of the test regardless of pass/fail. Previously
-    // this test relied on RefreshDatabase recreating the table on the NEXT
-    // test, but (a) Pest can be configured to randomize order, breaking
-    // that assumption, and (b) Schema::drop is DDL — under different DB
-    // drivers it may not be rolled back inside the transaction. The
-    // try/finally restores the table inside this test's own scope.
+it('does not swallow exceptions when persistence fails', function (): void {
+    // Point the store at an unwritable path. file_put_contents() on a path
+    // whose parent directory is a regular file (not a directory) raises a
+    // Warning + returns false; Laravel's error handler escalates to ErrorException.
+    // The logger MUST NOT catch — silent failure would mask sync failures
+    // (Phase 2 RESEARCH §Threat-pattern).
+    $blocker = tempnam(sys_get_temp_dir(), 'ml-block-');
+    expect($blocker)->toBeString();
 
-    Schema::drop('mailerlite_activity_log');
+    // Make the parent of our target path point at a regular file so writes fail.
+    ActivityLogStore::$pathOverride = $blocker.'/activity-log.jsonl';
 
-    try {
-        $logger = app(ActivityLogger::class);
+    $logger = app(ActivityLogger::class);
 
-        // QueryException is the concrete type Eloquent surfaces on INSERT against
-        // a missing table. We use `\Exception` (the parent class — toThrow()'s
-        // class_exists() check requires a class, not an interface like \Throwable)
-        // to assert any exception bubbles out. The point is: the logger does NOT
-        // catch (RESEARCH §Threat-pattern — silent failure would mask sync failures).
-        expect(
-            fn () => $logger->log('a', 'sub-x', 'success', [], null),
-        )->toThrow(Exception::class);
-    } finally {
-        // Re-run the addon's migration so subsequent tests (under any order)
-        // see the table. RefreshDatabase migrates fresh between tests in
-        // theory, but Schema::drop happened OUTSIDE the test transaction
-        // (DDL is auto-committed), so without explicit re-creation here the
-        // next test would crash on missing-table.
-        Artisan::call('migrate', [
-            '--path' => 'addons/concept7/statamic-mailerlite/database/migrations',
-            '--realpath' => false,
-            '--force' => true,
-        ]);
-    }
+    expect(
+        fn () => $logger->log('a', 'sub-x', 'success', [], null),
+    )->toThrow(Exception::class);
+
+    @unlink($blocker);
 });

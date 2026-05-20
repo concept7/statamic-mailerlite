@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
+use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
 use Concept7\StatamicMailerLite\Sync\SyncSubscriberJob;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -15,9 +15,12 @@ use Statamic\Facades\Form;
 use Statamic\Facades\Role;
 use Statamic\Facades\User;
 
-uses(RefreshDatabase::class);
+beforeEach(function (): void {
+    ActivityLogStore::clear();
+});
 
 afterEach(function (): void {
+    ActivityLogStore::clear();
     RateLimiter::clear('mailerlite-retry');
     Mockery::close();
 });

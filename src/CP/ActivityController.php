@@ -26,16 +26,15 @@ class ActivityController extends CpController
         $handle = $form->handle();
 
         // WR-05: cap at 500 rows to bound the Inertia payload — see documentation.md § Phase 4 WR-05.
-        $entries = ActivityLogEntry::query()
+        $entries = ActivityLogEntry::all()
             ->where('form_handle', $handle)
-            ->orderBy('created_at', 'desc')
-            ->limit(500)
-            ->get()
+            ->sortByDesc(fn (ActivityLogEntry $entry): int => $entry->created_at->getTimestamp())
+            ->take(500)
             ->map(fn (ActivityLogEntry $entry): array => [
                 'id' => $entry->id,
-                'created_at' => $entry->created_at?->toIso8601String(),
+                'created_at' => $entry->created_at->toIso8601String(),
                 'status' => $entry->status,
-                'payload' => $entry->payload ?? [],
+                'payload' => $entry->payload,
                 'error_message' => $entry->error_message,
                 'can_retry' => in_array($entry->status, ['transient_failure', 'permanent_failure'], true),
                 // Route segment is `{log}` not `{entry}` — `entry` is bound to Statamic Entry model.

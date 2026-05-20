@@ -29,7 +29,7 @@ class RetryController extends CpController
      */
     public function store(FormContract $form, string $log): JsonResponse
     {
-        $row = ActivityLogEntry::query()->find($log);
+        $row = ActivityLogEntry::find($log);
 
         if ($row === null) {
             throw new NotFoundHttpException("Activity log entry not found: {$log}");
@@ -57,14 +57,14 @@ class RetryController extends CpController
         // Pass stored post-mapped payload as submissionData — job detects the shape and
         // bypasses mapFields() (Phase 4 CP-05). WR-07: strict empty-string check, not ??.
         $originalSubmissionId = $row->submission_id;
-        $submissionId = is_string($originalSubmissionId) && $originalSubmissionId !== ''
+        $submissionId = $originalSubmissionId !== null && $originalSubmissionId !== ''
             ? $originalSubmissionId
             : 'retry-'.$row->id;
 
         SyncSubscriberJob::dispatch(
             submissionId: $submissionId,
             formHandle: $row->form_handle,
-            submissionData: is_array($row->payload) ? $row->payload : [],
+            submissionData: $row->payload,
         );
 
         return response()->json([
