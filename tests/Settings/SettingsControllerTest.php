@@ -119,12 +119,18 @@ it('update() persists the API key via driver->saveApiKey on valid input', functi
         ->once();
     $this->app->instance(StorageDriverInterface::class, $driver);
 
+    // Controller returns JSON (not redirect) — see hotfix 143efcb: XHR re-issues
+    // 302 as PATCH per HTTP spec, causing an infinite redirect loop on the Vue
+    // Settings page. Statamic.$axios.patch() expects a JSON envelope back.
     $this->actingAs(makePermittedUser(), 'web')
         ->patch(cp_route('mailerlite.settings.update'), [
             'api_key' => 'valid-key-with-at-least-32-characters-long',
         ])
-        ->assertRedirect(cp_route('mailerlite.settings.edit'))
-        ->assertSessionHas('success');
+        ->assertOk()
+        ->assertExactJson([
+            'success' => true,
+            'message' => 'Settings saved.',
+        ]);
 });
 
 it('update() rejects empty API key with validation error', function (): void {
@@ -152,22 +158,30 @@ it('update() validation messages NEVER contain the submitted api_key value (T-AP
     }
 });
 
-it('update() driver failure returns GENERIC error flash (no exception text)', function (): void {
+it('update() driver failure returns GENERIC error JSON (no exception text)', function (): void {
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('saveApiKey')
         ->andThrow(new MailerLiteStorageException('disk full at /var/www — sensitive path leaked'));
     $this->app->instance(StorageDriverInterface::class, $driver);
 
+    // Controller returns JSON 500 (not session flash) — see hotfix 143efcb.
+    // The Vue Save handler reads `success: false` + `message` and shows a toast.
     $response = $this->actingAs(makePermittedUser(), 'web')
         ->patch(cp_route('mailerlite.settings.update'), [
             'api_key' => 'valid-key-with-at-least-32-characters-long',
         ]);
 
-    $response->assertSessionHas('error', "Couldn't save settings — please try again.");
-    // Defensive: original exception detail must NOT leak.
-    $error = session('error');
-    expect($error)->not->toContain('disk full');
-    expect($error)->not->toContain('/var/www');
+    $response
+        ->assertStatus(500)
+        ->assertExactJson([
+            'success' => false,
+            'message' => "Couldn't save settings — please try again.",
+        ]);
+
+    // Defensive: original exception detail must NOT leak into the JSON envelope.
+    $message = $response->json('message');
+    expect($message)->not->toContain('disk full');
+    expect($message)->not->toContain('/var/www');
 });
 
 // ─── testConnection() — SET-03 ─────────────────────────────────────
