@@ -12,8 +12,6 @@ use Statamic\Http\Controllers\CP\CpController;
 
 /**
  * Forms dashboard Inertia view — merges Statamic forms with config + sync health stats.
- *
- * See documentation.md § Phase 4 D-13 + CP-01..CP-03 + CP-06.
  */
 class DashboardController extends CpController
 {

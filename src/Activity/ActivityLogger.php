@@ -12,12 +12,8 @@ use Statamic\Facades\Form;
 /**
  * Append a single attempt to the submission's `mailerlite_sync.attempts[]` list.
  *
- * Storage source-of-truth is the Statamic Submission YAML — see documentation.md
- * § Phase 6 D-05 (submissions-as-source-of-truth). Was Eloquent (D-16),
- * then JSONL (D-04, SUPERSEDED).
- *
- * D-17 single-call-site invariant preserved: SyncSubscriberJob::handle()'s finally
- * block is the sole caller; one log() call per outcome (success/permanent/transient).
+ * Source-of-truth is the Statamic Submission YAML. SyncSubscriberJob::handle()'s
+ * finally block is the sole caller; one log() call per outcome.
  */
 final class ActivityLogger
 {

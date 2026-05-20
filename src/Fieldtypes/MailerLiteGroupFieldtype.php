@@ -16,8 +16,8 @@ use Statamic\Fieldtypes\Relationship;
  * Live-fetch groups multi-select fieldtype with graceful degradation. No synthetic baseline.
  *
  * Item shape uses `title` (mapped from SDK's `name`) for Statamic Relationship consistency.
- *
- * See documentation.md § Phase 3 D-13..D-18 + FT-02 + § Threats T-FT-CACHE-CROSS-TENANT.
+ * Per-request cache keyed by sha256(api_key) prevents the prior tenant's groups
+ * from leaking into a CP request that switches contexts mid-flight.
  */
 final class MailerLiteGroupFieldtype extends Relationship
 {

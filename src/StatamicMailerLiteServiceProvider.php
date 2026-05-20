@@ -33,7 +33,9 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     /**
      * Register storage-driver and stateless service bindings.
      *
-     * See documentation.md § Phase 1 STOR-03 + D-10 + D-11 + § Phase 2 D-20.
+     * StorageDriverInterface is scoped(), not singleton() — a fresh instance is
+     * produced per request/job context so tenant context or settings rotation
+     * cannot leak across boundaries.
      */
     public function register(): void
     {
@@ -48,20 +50,16 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     }
 
     /**
-     * Boot wiring — migrations, permissions, nav, form section, rate limiters.
+     * Boot wiring — permissions, nav, form section, rate limiters.
      *
      * Listeners auto-discovered from src/Listeners/ by parent; adding explicit
-     * Event::listen calls would double-fire each listener.
-     *
-     * See documentation.md § Phase 2 D-02 + D-21 + § Phase 3 D-05 + D-23.
+     * Event::listen calls would double-fire each listener. The activity log
+     * persists onto each Statamic Submission YAML — no separate store, no
+     * migrations.
      */
     public function boot(): void
     {
         parent::boot();
-
-        // Activity log is annotated onto each Statamic Submission as a
-        // `mailerlite_sync.attempts[]` block — no separate store, no migrations.
-        // See documentation.md § Phase 6 D-05.
 
         Statamic::booted(function (): void {
             $this->registerCpPermission();
@@ -74,8 +72,6 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
 
     /**
      * Register the `configure mailerlite` CP permission. Super-user bypass is automatic.
-     *
-     * See documentation.md § Phase 3 D-12 + SET-05.
      */
     private function registerCpPermission(): void
     {
@@ -92,9 +88,8 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
      * Top-level CP nav: Concept7 lockup parent → MailerLite child.
      *
      * 'Top Level' is the canonical Statamic section key (not a translated label).
-     * `->can('configure mailerlite')` on both nodes hides the entry for unauthorized users.
-     *
-     * See documentation.md § Phase 4 D-13 + § Threats T-04-NAV-LEAK.
+     * `->can('configure mailerlite')` on both nodes hides the entry for unauthorized
+     * users — mitigates the leak of addon presence to users without permission.
      */
     private function registerCpNav(): void
     {
@@ -116,14 +111,6 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
 
     /**
      * Register the per-form MailerLite section (enabled toggle + mappings replicator + groups).
-     *
-     * D-07 (form_field dropdown sourced from parent blueprint) is DEFERRED — falls back to
-     * a `text` input. mailerlite_field uses max_items:1 so Relationship::process() returns
-     * a scalar string matching mapFields()'s typed shape.
-     *
-     * Copywriting strings are verbatim from UI-SPEC — do NOT paraphrase.
-     *
-     * See documentation.md § Phase 3 D-04 + D-06 + D-07 + FORM-01..FORM-03.
      */
     private function registerFormSection(): void
     {
@@ -146,7 +133,6 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
                                 'fields' => [
                                     [
                                         'handle' => 'form_field',
-                                        // D-07 deferred — fallback to text input. See § Phase 3 D-07.
                                         'field' => [
                                             'type' => 'text',
                                             'display' => __('Form field'),
@@ -158,7 +144,7 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
                                             'type' => 'mailerlite_field',
                                             'display' => __('MailerLite field'),
                                             // max_items:1 makes Relationship::process() return a scalar string
-                                            // (not an array) — required by mapFields() typed-shape check.
+                                            // (not an array) — required by the job's mapFields() typed-shape check.
                                             'max_items' => 1,
                                         ],
                                     ],
@@ -177,9 +163,8 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     }
 
     /**
-     * Retry rate limiter — 5/min/user.
-     *
-     * Mitigates T-04-RETRY-STAMPEDE — see documentation.md § Phase 4 D-11 + § Threats.
+     * Retry rate limiter — 5/min/user. Mitigates retry-stampede against MailerLite's quota
+     * when an operator rage-clicks Retry during an outage.
      */
     private function registerRetryRateLimiter(): void
     {

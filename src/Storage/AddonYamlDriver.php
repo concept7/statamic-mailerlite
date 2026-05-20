@@ -21,13 +21,13 @@ final class AddonYamlDriver implements StorageDriverInterface
         $settings = $this->settings();
 
         if ($settings === null) {
-            // See documentation.md § Phase 1 D-12 (lenient read on missing manifest).
+            // Lenient read: missing manifest = no key configured yet.
             return '';
         }
 
         // Read via raw() — Statamic\Addons\Settings::get() routes values through
-        // (string) Antlers::parse(...) which coerces all scalars to strings (e.g.
-        // booleans become '1'/''), losing the typed-shape contract on D-02 form configs.
+        // (string) Antlers::parse(...) which coerces all scalars to strings,
+        // losing the typed-shape contract on per-form configs.
         return (string) ($settings->raw()['api_key'] ?? '');
     }
 
@@ -36,7 +36,6 @@ final class AddonYamlDriver implements StorageDriverInterface
         $settings = $this->settings();
 
         if ($settings === null) {
-            // See documentation.md § Phase 1 D-13 (loud-write on missing manifest).
             throw new MailerLiteStorageException(
                 'MailerLite addon manifest is not loaded; cannot persist API key.',
             );
@@ -70,7 +69,6 @@ final class AddonYamlDriver implements StorageDriverInterface
         $settings = $this->settings();
 
         if ($settings === null) {
-            // See documentation.md § Phase 1 D-13 (loud-write on missing manifest).
             throw new MailerLiteStorageException(
                 "MailerLite addon manifest is not loaded; cannot persist config for form [{$handle}].",
             );
@@ -100,8 +98,8 @@ final class AddonYamlDriver implements StorageDriverInterface
     }
 
     /**
-     * Resolve the Settings instance, or null if the addon manifest is not yet registered
-     * (CP boot-order edge). See documentation.md § Phase 1 D-12 + D-13.
+     * Resolve the Settings instance, or null if the addon manifest is not yet
+     * registered (CP boot-order edge — fall through to lenient-read / loud-write).
      */
     private function settings(): ?Settings
     {

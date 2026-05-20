@@ -10,9 +10,7 @@ use Concept7\StatamicMailerLite\MailerLite\Exceptions\MailerLiteValidationExcept
 interface MailerLiteServiceInterface
 {
     /**
-     * Upsert a subscriber via MailerLite's create() endpoint.
-     *
-     * See documentation.md § Phase 2 D-13 (create() is upsert-by-email).
+     * Upsert a subscriber via MailerLite's create() endpoint (create-is-upsert-by-email).
      *
      * @param  array<string, mixed>  $fields  Filtered, mapped subscriber fields
      * @param  array<int, string>  $groupIds  MailerLite group IDs
@@ -32,10 +30,8 @@ interface MailerLiteServiceInterface
     /**
      * Verify an API key by hitting the cheapest read-only endpoint.
      *
-     * MUST NOT delegate to upsertSubscriber — that endpoint is upsert and would create real
-     * subscribers on every CP test click.
-     *
-     * See documentation.md § Phase 3 SET-03 + D-10.
+     * MUST NOT delegate to upsertSubscriber — that endpoint is upsert and would
+     * create real subscribers on every call.
      *
      * @throws MailerLiteValidationException When the API key is invalid (HTTP 4xx).
      * @throws MailerLiteHttpException When MailerLite is unreachable or returns 5xx.
@@ -44,9 +40,6 @@ interface MailerLiteServiceInterface
 
     /**
      * List MailerLite custom subscriber fields, mapped to {id, title} pairs.
-     *
-     * MailerLite-faithful — synthetic `email` baseline is added by the fieldtype, not here.
-     * See documentation.md § Phase 3 FT-01 + D-16.
      *
      * @return array<int, array{id: string, title: string}>
      *
@@ -57,8 +50,6 @@ interface MailerLiteServiceInterface
 
     /**
      * List MailerLite groups, mapped to {id, name} pairs.
-     *
-     * See documentation.md § Phase 3 FT-02.
      *
      * @return array<int, array{id: string, name: string}>
      *

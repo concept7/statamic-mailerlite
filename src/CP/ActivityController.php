@@ -12,8 +12,6 @@ use Statamic\Http\Controllers\CP\CpController;
 
 /**
  * Per-form activity log Inertia view (rows newest first). Retry endpoint lives in RetryController.
- *
- * See documentation.md § Phase 4 CP-04 + CP-06.
  */
 class ActivityController extends CpController
 {
@@ -25,7 +23,7 @@ class ActivityController extends CpController
     {
         $handle = $form->handle();
 
-        // WR-05: cap at 500 rows to bound the Inertia payload — see documentation.md § Phase 4 WR-05.
+        // Cap at 500 rows to bound the Inertia payload.
         $entries = ActivityLogEntry::forForm($handle)
             ->sortByDesc(fn (ActivityLogEntry $entry): int => $entry->created_at->getTimestamp())
             ->take(500)

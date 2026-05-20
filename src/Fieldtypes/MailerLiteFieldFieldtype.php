@@ -15,7 +15,8 @@ use Statamic\Fieldtypes\Relationship;
 /**
  * Live-fetch field-mapping fieldtype with synthetic `email` baseline and graceful degradation.
  *
- * See documentation.md § Phase 3 D-13..D-17 + FT-01 + § Threats T-FT-CACHE-CROSS-TENANT.
+ * Per-request cache keyed by sha256(api_key) prevents the prior tenant's fields
+ * from leaking into a CP request that switches contexts mid-flight.
  */
 final class MailerLiteFieldFieldtype extends Relationship
 {

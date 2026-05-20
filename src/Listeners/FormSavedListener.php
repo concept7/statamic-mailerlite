@@ -16,10 +16,9 @@ final class FormSavedListener
     /**
      * Mirror the form-edit screen's MailerLite section into addon storage.
      *
-     * Whitelist mass-assignment: read only `enabled`, `mappings`, `groups`.
-     *
-     * See documentation.md § Phase 3 D-19 + D-20 + FORM-04 + FORM-05
-     * + § Threats T-MASS-ASSIGNMENT.
+     * Whitelist mass-assignment — read only `enabled`, `mappings`, `groups`.
+     * Reading other keys off the form would let operator-controlled values bleed
+     * into addon storage.
      */
     public function handle(FormSaved $event): void
     {
@@ -33,7 +32,7 @@ final class FormSavedListener
         $mappings = $event->form->get('mappings');
         $groups = $event->form->get('groups');
 
-        // Phase 1 storage uses `fields`; the form section's handle is `mappings`. Rekey here.
+        // Storage uses `fields`; the form section's handle is `mappings`. Rekey here.
         $payload = [
             'enabled' => true,
             'fields' => is_array($mappings) ? array_values($mappings) : [],

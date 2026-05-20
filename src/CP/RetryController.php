@@ -17,8 +17,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * Route-level `can:configure mailerlite` + `throttle:mailerlite-retry` middleware.
  * Returns JSON (not redirect) — XHR re-issues 302 as POST causing infinite redirect loops.
- *
- * See documentation.md § Phase 4 D-08 + D-11 + CP-05 + § Threats T-04-IDOR + T-04-RETRY-STAMPEDE.
  */
 class RetryController extends CpController
 {
@@ -31,15 +29,15 @@ class RetryController extends CpController
     {
         $formHandle = $form->handle();
 
-        // Scoped find: only inspects the bound form's submissions (also mitigates T-04-IDOR
-        // — an attempt UUID from another form cannot resolve here).
+        // Scoped find: an attempt UUID from another form cannot resolve here.
         $row = ActivityLogEntry::find($log, $formHandle);
 
         if ($row === null) {
             throw new NotFoundHttpException("Activity log entry not found: {$log}");
         }
 
-        // Honour `enabled` flag as kill-switch — see documentation.md § Phase 4 WR-04.
+        // Honour `enabled` flag as kill-switch — never retry when the operator has
+        // toggled the integration off, even for historical failure rows.
         $driver = app(StorageDriverInterface::class);
         $config = $driver->getFormConfig($formHandle);
         if (($config['enabled'] ?? false) !== true) {
@@ -49,8 +47,9 @@ class RetryController extends CpController
             ], 422);
         }
 
-        // Pass stored post-mapped payload as submissionData — job detects the shape and
-        // bypasses mapFields() (Phase 4 CP-05). WR-07: strict empty-string check, not ??.
+        // Pass the stored post-mapped payload as submissionData — the job detects
+        // the shape and bypasses mapFields() so we do not double-map on retry.
+        // Strict empty-string check (not ??) — an empty-string id must fall through.
         $originalSubmissionId = $row->submission_id;
         $submissionId = $originalSubmissionId !== null && $originalSubmissionId !== ''
             ? $originalSubmissionId

@@ -12,12 +12,9 @@ use Statamic\Facades\Form;
 /**
  * Read-side DTO over the per-submission `mailerlite_sync.attempts[]` annotation.
  *
- * Storage source-of-truth is the Statamic Submission YAML — see documentation.md
- * § Phase 6 D-05 (submissions-as-source-of-truth). Field shape preserved from the
- * original Eloquent schema (Phase 2 D-16) for read-side back-compat with Phase 4
- * controllers and the retry endpoint.
- *
- * Was an Eloquent model (D-16), then a JSONL POPO (D-04, SUPERSEDED).
+ * Source-of-truth is the Statamic Submission YAML — each sync attempt is appended
+ * to `mailerlite_sync.attempts[]` on the submission itself, no separate store.
+ * Field shape preserved for back-compat with existing CP controllers.
  */
 final class ActivityLogEntry
 {

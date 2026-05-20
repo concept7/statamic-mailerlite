@@ -12,11 +12,8 @@ use stdClass;
 /**
  * Read-model for the dashboard's per-form health aggregate.
  *
- * In-memory reduce over the JSONL store now that the activity log is file-backed
- * (Phase 6 D-04). Was SQL aggregation under Eloquent — kept the same projection
- * shape so the Vue dashboard need not change.
- *
- * See documentation.md § Phase 4 D-01..D-04 + § Phase 6 D-04.
+ * In-memory reduce over each form's submissions — last sync timestamp and the
+ * count of permanent/transient failures within the rolling 24h window.
  */
 final class FormHealthSummary
 {
@@ -37,8 +34,7 @@ final class FormHealthSummary
 
                 /** @var ActivityLogEntry|null $latest */
                 $latest = $rowsForForm->sortByDesc(fn (ActivityLogEntry $row): int => $row->created_at->getTimestamp())->first();
-                // BL-01: normalize to ISO-8601 UTC so the front-end's Date() parses an
-                // unambiguous instant. See § Phase 4 BL-01.
+                // Normalize to ISO-8601 UTC so the front-end's Date() parses an unambiguous instant.
                 $projection->last_sync = $latest === null
                     ? null
                     : $latest->created_at->copy()->utc()->toIso8601String();

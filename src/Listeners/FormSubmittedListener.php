@@ -14,8 +14,6 @@ final class FormSubmittedListener
      * FormSubmitted fires pre-persist; Submission::data() returns a Collection so use set().
      * Do NOT persist here — FormController persists next and a double-persist would fire
      * SubmissionCreated twice.
-     *
-     * See documentation.md § Phase 2 D-03 + SYNC-01.
      */
     public function handle(FormSubmitted $event): void
     {

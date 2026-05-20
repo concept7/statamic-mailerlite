@@ -22,8 +22,6 @@ final class MailerLiteService implements MailerLiteServiceInterface
     private $clientFactory;
 
     /**
-     * See documentation.md § Phase 2 CR/WR-01 (clientFactory test seam preserves stateless contract).
-     *
      * @param  (Closure(string): object)|null  $clientFactory  Test seam — null in production.
      */
     public function __construct(?Closure $clientFactory = null)
@@ -34,7 +32,10 @@ final class MailerLiteService implements MailerLiteServiceInterface
     /**
      * Map an SDK HTTP exception to the addon-namespace equivalent by status code.
      *
-     * See documentation.md § Phase 2 D-09 + D-12 (4xx permanent / 5xx transient, amended by UAT-02).
+     * 4xx → permanent (validation/auth — no retry); 5xx → transient (Laravel retries).
+     * 401 specifically lands on the permanent branch — MailerLite returns 401 (not
+     * 422) for invalid bearer tokens, so the job classifies it as a configuration
+     * error rather than churning through the backoff schedule.
      */
     private function translateHttpException(SdkHttpException $e): MailerLiteValidationException|MailerLiteHttpException
     {
@@ -48,9 +49,10 @@ final class MailerLiteService implements MailerLiteServiceInterface
     }
 
     /**
-     * Upsert a subscriber via MailerLite's create() endpoint.
+     * Upsert a subscriber via MailerLite's create() endpoint (create-is-upsert-by-email).
      *
-     * See documentation.md § Phase 2 D-11 + D-12 + D-13 (stateless + exception adapter + create() is upsert).
+     * Stateless — a fresh SDK client is constructed per call so no instance state
+     * survives between requests/jobs (multi-tenant safety even in single-mode v1.0).
      *
      * @param  array<string, mixed>  $fields
      * @param  array<int, string>  $groupIds
@@ -94,10 +96,8 @@ final class MailerLiteService implements MailerLiteServiceInterface
     /**
      * Verify an API key via MailerLite's cheapest read-only endpoint (`fields->get`).
      *
-     * MUST NOT call subscribers->create — that endpoint is upsert and would create real
-     * subscribers on every CP test click.
-     *
-     * See documentation.md § Phase 3 D-10 + D-11 + § Phase 2 D-09 (4xx-permanent amendment).
+     * MUST NOT call subscribers->create — that endpoint is upsert and would create
+     * real subscribers on every call.
      *
      * @throws MailerLiteValidationException When MailerLite returns HTTP 4xx.
      * @throws MailerLiteHttpException When MailerLite returns 5xx or is unreachable.
@@ -123,7 +123,6 @@ final class MailerLiteService implements MailerLiteServiceInterface
      * List MailerLite custom subscriber fields, mapped to {id, title} pairs.
      *
      * MailerLite-faithful — the synthetic `email` baseline is added by the fieldtype, not here.
-     * See documentation.md § Phase 3 FT-01 + D-16.
      *
      * @return array<int, array{id: string, title: string}>
      *
@@ -160,8 +159,6 @@ final class MailerLiteService implements MailerLiteServiceInterface
 
     /**
      * List MailerLite groups, mapped to {id, name} pairs.
-     *
-     * See documentation.md § Phase 3 FT-02.
      *
      * @return array<int, array{id: string, name: string}>
      *

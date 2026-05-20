@@ -23,8 +23,6 @@ use Statamic\Facades\Form;
  *
  * NOT `final` — TestableSyncSubscriberJob fixture extends to override fail() (Mockery
  * cannot partial-mock final classes).
- *
- * See documentation.md § Phase 2 D-05..D-09 (queue shape, retry policy).
  */
 class SyncSubscriberJob implements ShouldQueue
 {
@@ -44,8 +42,6 @@ class SyncSubscriberJob implements ShouldQueue
      * $submissionData carries the in-memory data when the form has store:false (the
      * submission won't be on disk); null otherwise (job loads from disk).
      *
-     * See documentation.md § Phase 2 D-05 + SYNC-04.
-     *
      * @param  array<string, mixed>|null  $submissionData
      */
     public function __construct(
@@ -57,10 +53,9 @@ class SyncSubscriberJob implements ShouldQueue
     /**
      * Orchestrate the sync pipeline.
      *
-     * Dependencies are method-injected so scoped() driver resolves fresh per job and the
-     * API key never enters the queue payload.
-     *
-     * See documentation.md § Phase 2 D-07 + D-19 + SYNC-09 (resolve-in-handle, finally-block log invariant).
+     * Dependencies are method-injected so the scoped() driver resolves fresh per
+     * job and the API key never enters the queue payload. The finally block is
+     * the sole call site for the activity logger — exactly one log per outcome.
      */
     public function handle(
         StorageDriverInterface $driver,
@@ -84,7 +79,7 @@ class SyncSubscriberJob implements ShouldQueue
                 $exception = new MailerLiteValidationException('API key not configured', 422);
                 $this->fail($exception);
 
-                // WR-04: throw so direct callers see the failure — see documentation.md § Phase 2 WR-04.
+                // Throw so direct callers (tests, command runners) see the failure.
                 throw $exception;
             }
 
@@ -130,7 +125,7 @@ class SyncSubscriberJob implements ShouldQueue
                 $mappedFields = $this->mapFields($submission, $config);
                 $filteredFields = array_filter($mappedFields, fn ($v): bool => $v !== '');
 
-                // CR-01: resolve email field handle from config — see documentation.md § Phase 2 CR-01.
+                // Resolve email field handle from config (defaults to `email`).
                 $emailFieldRaw = $config['email_field'] ?? 'email';
                 $emailField = is_string($emailFieldRaw) && $emailFieldRaw !== '' ? $emailFieldRaw : 'email';
                 $email = $submission->get($emailField) ?? '';
@@ -141,7 +136,7 @@ class SyncSubscriberJob implements ShouldQueue
                     $exception = new MailerLiteValidationException($errorMessage, 422);
                     $this->fail($exception);
 
-                    // WR-04: throw so direct callers see the failure — see documentation.md § Phase 2 WR-04.
+                    // Throw so direct callers (tests, command runners) see the failure.
                     throw $exception;
                 }
 
@@ -174,13 +169,14 @@ class SyncSubscriberJob implements ShouldQueue
         } catch (MailerLiteValidationException $e) {
             $result = 'permanent_failure';
             $errorMessage = $e->getMessage();
-            $this->fail($e); // D-09 — skip retries
-            // WR-04: throw so direct callers see the failure — see documentation.md § Phase 2 WR-04.
+            $this->fail($e); // Skip retries — 4xx are permanent.
+            // Throw so direct callers see the failure.
             throw $e;
         } catch (MailerLiteHttpException $e) {
             $result = 'transient_failure';
             $errorMessage = $e->getMessage();
-            throw $e; // D-09 — let Laravel retry per $backoff. finally still writes log.
+            // Let Laravel retry per $backoff; finally still writes the log.
+            throw $e;
         } finally {
             // Sole log-write site — finally runs even when a catch arm throws.
             // Wrap so activity-log write failures don't escape to the form submitter.
@@ -239,9 +235,10 @@ class SyncSubscriberJob implements ShouldQueue
     }
 
     /**
-     * Translate form_field => mailerlite_field per the Phase 1 D-02 typed shape.
+     * Translate form_field => mailerlite_field per the typed config shape.
      *
-     * See documentation.md § Phase 2 D-15 + CR-02 (mapping + malformed-row defense).
+     * Defensive against malformed rows — a missing or non-string field handle
+     * raises a permanent validation failure rather than corrupting the upsert.
      *
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>

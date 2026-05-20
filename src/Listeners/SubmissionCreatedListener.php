@@ -17,7 +17,7 @@ final class SubmissionCreatedListener
     /**
      * Thin dispatch gate — early-returns on missing/disabled config, then dispatches the job.
      *
-     * See documentation.md § Phase 2 D-04 + SYNC-02 + WR-06 (truthy-enabled semantics).
+     * Truthy check: '1', 'yes', true all enable; falsy/missing disable.
      */
     public function handle(SubmissionCreated $event): void
     {

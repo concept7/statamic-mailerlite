@@ -82,9 +82,6 @@ if (! function_exists('seedSubmissionWithSync')) {
      * exactly as the runtime ActivityLogger would write it. Returns metadata
      * including the read-side ActivityLogEntry DTO for the seeded attempt.
      *
-     * Replaces the JSONL-era `seedActivityLogEntry()` helper — see documentation.md
-     * § Phase 6 D-05 (submissions-as-source-of-truth).
-     *
      * Caller still needs to wire Form::find() / Form::all() via {@see bindFormFacade()}
      * if the test exercises read-side paths.
      *
