@@ -45,7 +45,6 @@ class DashboardController extends CpController
 
         return Inertia::render('MailerLiteDashboard', [
             'forms' => $forms,
-            'settingsUrl' => cp_route('mailerlite.settings.edit'),
         ]);
     }
 }

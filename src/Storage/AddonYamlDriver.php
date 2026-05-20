@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Concept7\StatamicMailerLite\Storage;
 
 use Concept7\StatamicMailerLite\Storage\Exceptions\MailerLiteStorageException;
-use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Log;
 use Statamic\Contracts\Addons\Settings;
 use Statamic\Facades\Addon;
 use Throwable;
@@ -31,20 +28,7 @@ final class AddonYamlDriver implements StorageDriverInterface
         // Read via raw() — Statamic\Addons\Settings::get() routes values through
         // (string) Antlers::parse(...) which coerces all scalars to strings (e.g.
         // booleans become '1'/''), losing the typed-shape contract on D-02 form configs.
-        $cipher = (string) ($settings->raw()['api_key'] ?? '');
-
-        if ($cipher === '') {
-            return '';
-        }
-
-        try {
-            return Crypt::decryptString($cipher);
-        } catch (DecryptException) {
-            // Mitigates T-DECRYPT-FAIL-LEAK — see documentation.md § Phase 1 D-06 + § Threats.
-            Log::warning('MailerLite: API key could not be decrypted — likely APP_KEY rotation or manual edit');
-
-            return '';
-        }
+        return (string) ($settings->raw()['api_key'] ?? '');
     }
 
     public function saveApiKey(string $key): void
@@ -59,7 +43,7 @@ final class AddonYamlDriver implements StorageDriverInterface
         }
 
         try {
-            $settings->set('api_key', Crypt::encryptString($key))->save();
+            $settings->set('api_key', $key)->save();
         } catch (Throwable $e) {
             throw new MailerLiteStorageException(
                 'Failed to persist MailerLite API key: '.$e->getMessage(),

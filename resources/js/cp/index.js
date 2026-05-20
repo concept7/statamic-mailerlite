@@ -6,11 +6,9 @@
  * Each registered name MUST match the controller's Inertia::render(...) call.
  */
 
-import EditPage from './Settings/EditPage.vue';
 import DashboardIndex from './Dashboard/Index.vue';
 import ActivityShow from './Activity/Show.vue';
 
-Statamic.$inertia.register('MailerLiteSettings', EditPage);
 Statamic.$inertia.register('MailerLiteDashboard', DashboardIndex);
 Statamic.$inertia.register('MailerLiteActivity', ActivityShow);
 

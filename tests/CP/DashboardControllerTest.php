@@ -108,8 +108,7 @@ it('index() returns Inertia component MailerLiteDashboard with forms array', fun
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('MailerLiteDashboard')
-            ->has('forms', 1)
-            ->has('settingsUrl'));
+            ->has('forms', 1));
 });
 
 it('index() forms[*] payload contains handle, title, enabled, groups, last_sync, failure_count_24h, activity_url, edit_url', function (): void {

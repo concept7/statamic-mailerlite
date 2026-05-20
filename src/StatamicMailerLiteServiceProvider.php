@@ -68,7 +68,6 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
             $this->registerFormSection();
         });
 
-        $this->registerTestConnectionRateLimiter();
         $this->registerRetryRateLimiter();
     }
 
@@ -177,23 +176,7 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     }
 
     /**
-     * Test-connection rate limiter — 5/min/user.
-     *
-     * Route applies throttle:mailerlite-test-connection middleware (both halves required).
-     * See documentation.md § Phase 3 D-11 + SET-04 + § Threats T-TEST-CONNECTION-LOCKOUT.
-     */
-    private function registerTestConnectionRateLimiter(): void
-    {
-        RateLimiter::for('mailerlite-test-connection', function (Request $request): Limit {
-            // getAuthIdentifier() works with both Statamic users and any Authenticatable.
-            $userId = $request->user()?->getAuthIdentifier();
-
-            return Limit::perMinute(5)->by((string) $userId);
-        });
-    }
-
-    /**
-     * Retry rate limiter — 5/min/user. Mirrors the test-connection limiter exactly.
+     * Retry rate limiter — 5/min/user.
      *
      * Mitigates T-04-RETRY-STAMPEDE — see documentation.md § Phase 4 D-11 + § Threats.
      */

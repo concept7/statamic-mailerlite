@@ -1,0 +1,15 @@
+tabs:
+  main:
+    sections:
+      -
+        display: 'MailerLite API'
+        instructions: 'Your MailerLite API key. Create one under MailerLite → Integrations → API. The key is stored in the addon settings YAML on disk — keep your storage permissions tight.'
+        fields:
+          -
+            handle: api_key
+            field:
+              type: text
+              display: 'API key'
+              instructions: 'Paste the API token from MailerLite. Saving without an API key is allowed but no submissions will sync until one is provided.'
+              input_type: password
+              width: 100

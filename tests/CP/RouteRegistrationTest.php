@@ -9,64 +9,16 @@ use Illuminate\Support\Facades\Route;
  * CP route group in vendor/statamic/cms/routes/cp.php (line 157 — the group
  * applies ->name('statamic.cp.')).
  *
- * Our routes/cp.php declares ->name('mailerlite.settings.edit') etc., but
+ * Our routes/cp.php declares ->name('mailerlite.dashboard') etc., but
  * Statamic's outer group prepends 'statamic.cp.' giving the full name:
- *   statamic.cp.mailerlite.settings.edit
- *   statamic.cp.mailerlite.settings.update
- *   statamic.cp.mailerlite.settings.test-connection
+ *   statamic.cp.mailerlite.dashboard
+ *   statamic.cp.mailerlite.activity.show
+ *   statamic.cp.mailerlite.activity.retry
  *
- * Rule 1 deviation from plan: plan assumed bare route names; verified in tests
- * that Statamic prefixes them. Tests use the correct prefixed names.
+ * Settings UI is registered separately via the Statamic native addon-settings
+ * blueprint (resources/blueprints/settings.yaml) and lives under Statamic's
+ * own Tools → Addons URL — no /cp/mailerlite/settings route here.
  */
-it('registers the statamic.cp.mailerlite.settings.edit named route', function (): void {
-    expect(Route::has('statamic.cp.mailerlite.settings.edit'))->toBeTrue();
-});
-
-it('registers the statamic.cp.mailerlite.settings.update named route', function (): void {
-    expect(Route::has('statamic.cp.mailerlite.settings.update'))->toBeTrue();
-});
-
-it('registers the statamic.cp.mailerlite.settings.test-connection named route', function (): void {
-    expect(Route::has('statamic.cp.mailerlite.settings.test-connection'))->toBeTrue();
-});
-
-it('settings.edit route URL is prefixed with /cp/ via Statamic auto-prefix', function (): void {
-    $url = route('statamic.cp.mailerlite.settings.edit', [], false);
-    expect($url)->toContain('/cp/');
-    expect($url)->toContain('/mailerlite/settings');
-});
-
-it('settings routes carry the can:configure mailerlite middleware (D-12)', function (): void {
-    $route = Route::getRoutes()->getByName('statamic.cp.mailerlite.settings.edit');
-    $middleware = $route->middleware();
-
-    expect($middleware)->toContain('can:configure mailerlite');
-});
-
-it('test-connection route additionally carries throttle:mailerlite-test-connection (D-11)', function (): void {
-    $route = Route::getRoutes()->getByName('statamic.cp.mailerlite.settings.test-connection');
-    $middleware = $route->middleware();
-
-    expect($middleware)->toContain('throttle:mailerlite-test-connection');
-});
-
-it('settings.edit route uses GET HTTP method', function (): void {
-    $route = Route::getRoutes()->getByName('statamic.cp.mailerlite.settings.edit');
-    expect($route->methods())->toContain('GET');
-});
-
-it('settings.update route uses PATCH HTTP method', function (): void {
-    $route = Route::getRoutes()->getByName('statamic.cp.mailerlite.settings.update');
-    expect($route->methods())->toContain('PATCH');
-});
-
-it('settings.test-connection route uses POST HTTP method', function (): void {
-    $route = Route::getRoutes()->getByName('statamic.cp.mailerlite.settings.test-connection');
-    expect($route->methods())->toContain('POST');
-});
-
-// ─── Plan 04-01: dashboard + activity.show + activity.retry routes ─────────
-
 it('registers the statamic.cp.mailerlite.dashboard named route', function (): void {
     expect(Route::has('statamic.cp.mailerlite.dashboard'))->toBeTrue();
 });
@@ -94,7 +46,7 @@ it('activity.retry route uses POST HTTP method', function (): void {
     expect($route->methods())->toContain('POST');
 });
 
-it('all three new routes carry the can:configure mailerlite middleware', function (): void {
+it('all addon routes carry the can:configure mailerlite middleware', function (): void {
     foreach (['dashboard', 'activity.show', 'activity.retry'] as $name) {
         $route = Route::getRoutes()->getByName("statamic.cp.mailerlite.{$name}");
         expect($route->middleware())->toContain('can:configure mailerlite');
@@ -104,4 +56,10 @@ it('all three new routes carry the can:configure mailerlite middleware', functio
 it('activity.retry route additionally carries throttle:mailerlite-retry (D-11)', function (): void {
     $route = Route::getRoutes()->getByName('statamic.cp.mailerlite.activity.retry');
     expect($route->middleware())->toContain('throttle:mailerlite-retry');
+});
+
+it('addon does NOT register a custom mailerlite.settings.* route (uses Statamic native settings)', function (): void {
+    expect(Route::has('statamic.cp.mailerlite.settings.edit'))->toBeFalse();
+    expect(Route::has('statamic.cp.mailerlite.settings.update'))->toBeFalse();
+    expect(Route::has('statamic.cp.mailerlite.settings.test-connection'))->toBeFalse();
 });

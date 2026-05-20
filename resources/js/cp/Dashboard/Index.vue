@@ -1,20 +1,12 @@
 <template>
   <div class="max-w-5xl mx-auto py-6 px-4">
-    <header class="mb-6 flex items-start justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-          {{ __('MailerLite') }}
-        </h1>
-        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-          {{ __('Overview of all MailerLite-enabled forms and their sync health.') }}
-        </p>
-      </div>
-      <a
-        :href="settingsUrl"
-        class="text-sm text-purple-700 dark:text-purple-300 font-medium hover:underline whitespace-nowrap"
-      >
-        {{ __('Settings →') }}
-      </a>
+    <header class="mb-6">
+      <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
+        {{ __('MailerLite') }}
+      </h1>
+      <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        {{ __('Overview of all MailerLite-enabled forms and their sync health. The API key lives under Tools → Addons.') }}
+      </p>
     </header>
 
     <!-- Empty state (D-09) -->
@@ -159,7 +151,6 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps({
   forms: { type: Array, default: () => [] },
-  settingsUrl: { type: String, required: true },
 });
 
 function __ (key) {

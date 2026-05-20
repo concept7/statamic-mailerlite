@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Storage\AddonYamlDriver;
 use Concept7\StatamicMailerLite\Storage\Exceptions\MailerLiteStorageException;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Log;
 use Statamic\Facades\Addon;
 use Statamic\Facades\YAML;
 
 beforeEach(function () {
     // Reset addon settings between tests so disk state from a previous test
-    // (api_key cipher, forms array) does not leak. RESEARCH §Pitfall 1 warning sign.
+    // (api_key value, forms array) does not leak. RESEARCH §Pitfall 1 warning sign.
     $addon = Addon::get('concept7/statamic-mailerlite');
     $addon->settings()->set('api_key', null)->set('forms', null)->save();
 });
@@ -29,8 +27,7 @@ it('returns empty array for unknown form handle', function () {
     expect($driver->allFormConfigs())->toBe([]);
 });
 
-it('saves API key as ciphertext on disk and reads it back as plaintext', function () {
-    // Covers STOR-04 + success criterion #1 (raw YAML returns ciphertext, not plaintext).
+it('saves API key as plaintext and reads it back unchanged', function () {
     $driver = new AddonYamlDriver;
 
     $driver->saveApiKey('ml-secret-12345');
@@ -42,44 +39,11 @@ it('saves API key as ciphertext on disk and reads it back as plaintext', functio
     $path = Addon::get('concept7/statamic-mailerlite')->settings()->path();
     $raw = YAML::file($path)->parse();
 
-    // Raw on-disk YAML must NOT contain the plaintext key.
-    expect($raw['api_key'])->not->toBe('ml-secret-12345');
-    // Laravel Crypt payloads are base64-encoded JSON ({"iv":"..."} → starts with "ey").
-    expect($raw['api_key'])->toStartWith('eyJ');
-});
-
-it('returns empty string and logs a warning when ciphertext is corrupt', function () {
-    // Covers D-06 + T-DECRYPT-FAIL-LEAK mitigation.
-    Log::spy();
-
-    // Inject corrupt ciphertext directly via Statamic Settings API (bypasses driver).
-    Addon::get('concept7/statamic-mailerlite')
-        ->settings()
-        ->set('api_key', 'definitely-not-valid-ciphertext')
-        ->save();
-
-    $driver = new AddonYamlDriver;
-
-    expect($driver->getApiKey())->toBe('');
-
-    Log::shouldHaveReceived('warning')
-        ->withArgs(fn ($msg) => str_contains((string) $msg, 'API key could not be decrypted'));
-});
-
-it('throws MailerLiteStorageException with previous when persistence fails', function () {
-    // Covers D-13 loud-write contract.
-    Crypt::shouldReceive('encryptString')->andThrow(new RuntimeException('boom'));
-
-    $driver = new AddonYamlDriver;
-
-    try {
-        $driver->saveApiKey('foo');
-        $this->fail('Expected MailerLiteStorageException to be thrown');
-    } catch (MailerLiteStorageException $e) {
-        expect($e->getMessage())->toContain('Failed to persist MailerLite API key');
-        expect($e->getPrevious())->toBeInstanceOf(RuntimeException::class);
-        expect($e->getPrevious()->getMessage())->toBe('boom');
-    }
+    // The on-disk YAML stores the key as-is — Statamic's native addon settings UI
+    // writes plaintext too, so the driver mirrors that behaviour for round-trip
+    // consistency. Host operators are expected to lock down resources/addons/
+    // storage permissions accordingly.
+    expect($raw['api_key'])->toBe('ml-secret-12345');
 });
 
 it('round-trips form config via the same handle', function () {
