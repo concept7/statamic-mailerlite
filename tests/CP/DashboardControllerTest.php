@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
-use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
+use Concept7\StatamicMailerLite\Tests\Fixtures\FakeSubmission;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Mockery\MockInterface;
 use Statamic\Contracts\Forms\Form as FormContract;
@@ -17,11 +19,7 @@ afterEach(function (): void {
 });
 
 // User-factory helpers carry the `Dashboard` prefix to avoid PHP global-function
-// name collisions with tests/Settings/SettingsControllerTest.php (which declares
-// makePermittedUser/makeSuperUser/makeNonPermittedUser at file scope). Pest 4
-// loads all test files into the same suite namespace, so duplicate function
-// declarations across files cause fatal "function already declared" errors.
-// Phase 6 quality cleanup will extract these to a shared helper.
+// name collisions across test files.
 function makeDashboardPermittedUser(): Statamic\Contracts\Auth\User
 {
     $user = User::make()
@@ -64,11 +62,54 @@ function makeDashboardNonPermittedUser(): Statamic\Contracts\Auth\User
     return $user;
 }
 
-function makeDashboardForm(string $handle, string $title): FormContract
+/**
+ * Build a FakeSubmission carrying ONE `mailerlite_sync.attempts[]` entry.
+ *
+ * @param  array{
+ *     submission_id?: string,
+ *     status?: string,
+ *     payload?: array<string, mixed>,
+ *     error_message?: string|null,
+ * }  $attrs
+ */
+function seedDashboardAttempt(array $attrs = [], ?Carbon $createdAt = null): FakeSubmission
+{
+    $submissionId = (string) ($attrs['submission_id'] ?? 'sub-'.Str::uuid()->toString());
+    $attempt = [
+        'id' => (string) Str::uuid(),
+        'attempted_at' => ($createdAt ?? Carbon::now())->toIso8601String(),
+        'status' => (string) ($attrs['status'] ?? 'success'),
+        'payload' => isset($attrs['payload']) && is_array($attrs['payload']) ? $attrs['payload'] : [],
+        'error_message' => array_key_exists('error_message', $attrs)
+            ? (is_string($attrs['error_message']) ? $attrs['error_message'] : null)
+            : null,
+    ];
+
+    return new FakeSubmission(
+        id: $submissionId,
+        form: Mockery::mock(FormContract::class), // placeholder, replaced by makeDashboardForm
+        data: ['mailerlite_sync' => ['attempts' => [$attempt]]],
+    );
+}
+
+/**
+ * Build a form mock with the given submissions. `submissions()` returns them
+ * directly so ActivityLogEntry::forForm() and FormHealthSummary can iterate.
+ *
+ * @param  array<int, FakeSubmission>  $submissions
+ */
+function makeDashboardForm(string $handle, string $title, array $submissions = []): FormContract
 {
     $form = Mockery::mock(FormContract::class);
     $form->shouldReceive('handle')->andReturn($handle);
     $form->shouldReceive('title')->andReturn($title);
+    $form->shouldReceive('store')->andReturn(true);
+    $form->shouldReceive('submissions')->andReturn(new Collection($submissions));
+
+    // Back-ref so $submission->form()->handle() works inside ActivityLogEntry::forSubmission().
+    foreach ($submissions as $fake) {
+        $fake->form($form);
+    }
 
     return $form;
 }
@@ -78,7 +119,16 @@ function makeDashboardForm(string $handle, string $title): FormContract
  */
 function bindDashboardForms(array $forms): void
 {
-    Form::shouldReceive('all')->andReturn(collect($forms));
+    Form::shouldReceive('all')->andReturn(new Collection($forms));
+    Form::shouldReceive('find')->andReturnUsing(function ($handle) use ($forms): ?FormContract {
+        foreach ($forms as $form) {
+            if ((string) $form->handle() === (string) $handle) {
+                return $form;
+            }
+        }
+
+        return null;
+    });
 }
 
 /**
@@ -88,9 +138,6 @@ function bindDashboardDriver(array $allConfigs = []): MockInterface
 {
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('allFormConfigs')->andReturn($allConfigs);
-    // app() helper resolves the container singleton — equivalent to $this->app->instance
-    // but accessible from a global helper function (test()->app would attempt to read
-    // the protected $app property on the test case which fails).
     app()->instance(StorageDriverInterface::class, $driver);
 
     return $driver;
@@ -126,21 +173,13 @@ it('index() forms[*] payload contains handle, title, enabled, groups, last_sync,
 });
 
 it('index() failure_count_24h aggregates permanent + transient failures within rolling 24h window (D-02 + D-03)', function (): void {
-    bindDashboardForms([makeDashboardForm('contact', 'Contact')]);
+    $submissions = [
+        seedDashboardAttempt(['submission_id' => 's1', 'status' => 'permanent_failure', 'error_message' => 'x']),
+        seedDashboardAttempt(['submission_id' => 's2', 'status' => 'transient_failure', 'error_message' => 'x']),
+        seedDashboardAttempt(['submission_id' => 's3', 'status' => 'success']),
+    ];
+    bindDashboardForms([makeDashboardForm('contact', 'Contact', $submissions)]);
     bindDashboardDriver();
-
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's1',
-        'status' => 'permanent_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's2',
-        'status' => 'transient_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's3',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
 
     $this->actingAs(makeDashboardPermittedUser(), 'web')
         ->get(cp_route('mailerlite.dashboard'))
@@ -148,56 +187,44 @@ it('index() failure_count_24h aggregates permanent + transient failures within r
 });
 
 it('index() failure_count_24h excludes success rows and rows older than 24h', function (): void {
-    bindDashboardForms([makeDashboardForm('contact', 'Contact')]);
+    $submissions = [
+        seedDashboardAttempt([
+            'submission_id' => 's_old',
+            'status' => 'permanent_failure',
+            'error_message' => 'x',
+        ], Carbon::now()->subHours(25)),
+        seedDashboardAttempt([
+            'submission_id' => 's_recent',
+            'status' => 'transient_failure',
+            'error_message' => 'x',
+        ]),
+    ];
+    bindDashboardForms([makeDashboardForm('contact', 'Contact', $submissions)]);
     bindDashboardDriver();
-
-    // Older than 24h — must NOT count
-    seedActivityLogEntry([
-        'form_handle' => 'contact', 'submission_id' => 's_old',
-        'status' => 'permanent_failure', 'payload' => [], 'error_message' => 'x',
-    ], Carbon::now()->subHours(25));
-
-    // Recent failure — must count
-    seedActivityLogEntry([
-        'form_handle' => 'contact', 'submission_id' => 's_recent',
-        'status' => 'transient_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
 
     $this->actingAs(makeDashboardPermittedUser(), 'web')
         ->get(cp_route('mailerlite.dashboard'))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('forms.0.failure_count_24h', 1));
 });
 
-it('index() last_sync is the MAX(created_at) for the form regardless of status', function (): void {
-    bindDashboardForms([makeDashboardForm('contact', 'Contact')]);
+it('index() last_sync is the latest attempted_at for the form regardless of status', function (): void {
+    $submissions = [
+        seedDashboardAttempt(['submission_id' => 'a', 'status' => 'success'], Carbon::now()->subMinutes(10)),
+        seedDashboardAttempt(['submission_id' => 'b', 'status' => 'permanent_failure', 'error_message' => 'x'], Carbon::now()->subMinutes(2)),
+    ];
+    bindDashboardForms([makeDashboardForm('contact', 'Contact', $submissions)]);
     bindDashboardDriver();
-
-    seedActivityLogEntry([
-        'form_handle' => 'contact', 'submission_id' => 'a',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ], Carbon::now()->subMinutes(10));
-
-    seedActivityLogEntry([
-        'form_handle' => 'contact', 'submission_id' => 'b',
-        'status' => 'permanent_failure', 'payload' => [], 'error_message' => 'x',
-    ], Carbon::now()->subMinutes(2));
 
     $response = $this->actingAs(makeDashboardPermittedUser(), 'web')->get(cp_route('mailerlite.dashboard'));
     $response->assertInertia(fn (AssertableInertia $page) => $page->has('forms.0.last_sync'));
 });
 
 // BL-01 regression — the dashboard's last_sync field MUST carry a timezone marker
-// (Z or +00:00). MAX(created_at) bypasses ActivityLogEntry::$casts and would
-// otherwise emit a naive datetime string ("2026-05-04 14:30:00") that JavaScript's
-// `new Date(iso)` parses as LOCAL time — wrong "X min ago" for any non-UTC operator.
+// (Z or +00:00). FormHealthSummary normalizes to ISO-8601 UTC.
 it('index() forms.0.last_sync carries an ISO-8601 timezone marker (BL-01)', function (): void {
-    bindDashboardForms([makeDashboardForm('contact', 'Contact')]);
+    $submissions = [seedDashboardAttempt(['submission_id' => 's-tz', 'status' => 'success'])];
+    bindDashboardForms([makeDashboardForm('contact', 'Contact', $submissions)]);
     bindDashboardDriver();
-
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's-tz',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
 
     $this->actingAs(makeDashboardPermittedUser(), 'web')
         ->get(cp_route('mailerlite.dashboard'))

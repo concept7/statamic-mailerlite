@@ -29,19 +29,14 @@ class RetryController extends CpController
      */
     public function store(FormContract $form, string $log): JsonResponse
     {
-        $row = ActivityLogEntry::find($log);
+        $formHandle = $form->handle();
+
+        // Scoped find: only inspects the bound form's submissions (also mitigates T-04-IDOR
+        // — an attempt UUID from another form cannot resolve here).
+        $row = ActivityLogEntry::find($log, $formHandle);
 
         if ($row === null) {
             throw new NotFoundHttpException("Activity log entry not found: {$log}");
-        }
-
-        $formHandle = $form->handle();
-
-        if ($row->form_handle !== $formHandle) {
-            // Mitigates T-04-IDOR — see documentation.md § Threats.
-            throw new NotFoundHttpException(
-                "Activity log entry does not belong to form: {$formHandle}"
-            );
         }
 
         // Honour `enabled` flag as kill-switch — see documentation.md § Phase 4 WR-04.

@@ -10,7 +10,6 @@ use Concept7\StatamicMailerLite\MailerLite\MailerLiteService;
 use Concept7\StatamicMailerLite\Storage\AddonYamlDriver;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Statamic\Facades\CP\Nav;
@@ -60,8 +59,9 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
     {
         parent::boot();
 
-        // Activity log persists to a JSONL file on the storage disk now —
-        // no database migration. See documentation.md § Phase 6 D-04.
+        // Activity log is annotated onto each Statamic Submission as a
+        // `mailerlite_sync.attempts[]` block — no separate store, no migrations.
+        // See documentation.md § Phase 6 D-05.
 
         Statamic::booted(function (): void {
             $this->registerCpPermission();
@@ -188,15 +188,5 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
 
             return Limit::perMinute(5)->by((string) $userId);
         });
-    }
-
-    /**
-     * Schedule the activity-log prune command daily.
-     *
-     * See documentation.md § Phase 4 D-12.
-     */
-    protected function schedule(Schedule $schedule): void
-    {
-        $schedule->command('mailerlite:prune-activity-log')->daily();
     }
 }

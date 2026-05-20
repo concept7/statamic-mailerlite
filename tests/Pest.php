@@ -3,15 +3,17 @@
 declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
-use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
+use Concept7\StatamicMailerLite\Tests\Fixtures\FakeSubmission;
 use Concept7\StatamicMailerLite\Tests\TestCase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Statamic\Contracts\Forms\Form as FormContract;
+use Statamic\Facades\Form;
 
 uses(TestCase::class)->in(
     'Activity',
     'CP',
-    'Console',
     'Fieldtypes',
     'Forms',
     'Listeners',
@@ -21,24 +23,70 @@ uses(TestCase::class)->in(
     'Sync',
 );
 
-// Activity log is file-backed (Phase 6 D-04) — clear the JSONL file between tests
-// so suites don't observe each other's writes.
-uses()->beforeEach(function (): void {
-    ActivityLogStore::clear();
-})->in('Activity', 'CP', 'Console', 'Sync');
-
-uses()->afterEach(function (): void {
-    ActivityLogStore::clear();
-    ActivityLogStore::$pathOverride = null;
-})->in('Activity', 'CP', 'Console', 'Sync');
-
-if (! function_exists('seedActivityLogEntry')) {
+if (! function_exists('makeFakeForm')) {
     /**
-     * Write an activity-log entry directly to the JSONL store with a controlled
-     * id + created_at. Replaces the Eloquent-era pattern of
-     * `$row = ActivityLogEntry::create([...]); $row->created_at = X; $row->save();`
-     * which is no longer expressible — entries are immutable readonly objects
-     * (Phase 6 D-04).
+     * Build a Mockery FormContract mock whose `submissions()` returns the given fakes
+     * and whose `submission($id)` resolves the matching fake by id.
+     *
+     * @param  array<int, FakeSubmission>  $submissions
+     */
+    function makeFakeForm(string $handle, array $submissions = [], ?string $title = null): Mockery\MockInterface
+    {
+        $form = Mockery::mock(FormContract::class);
+        $form->shouldReceive('handle')->andReturn($handle);
+        $form->shouldReceive('title')->andReturn($title ?? ucfirst($handle));
+        $form->shouldReceive('store')->andReturn(true);
+        $form->shouldReceive('submissions')->andReturn(new Collection($submissions));
+        $form->shouldReceive('submission')->andReturnUsing(function ($id) use ($submissions): ?FakeSubmission {
+            foreach ($submissions as $fake) {
+                if ((string) $fake->id() === (string) $id) {
+                    return $fake;
+                }
+            }
+
+            return null;
+        });
+
+        // Back-ref so $submission->form()->handle() works downstream.
+        foreach ($submissions as $fake) {
+            $fake->form($form);
+        }
+
+        return $form;
+    }
+}
+
+if (! function_exists('bindFormFacade')) {
+    /**
+     * Wire the Form facade so:
+     *   Form::find($handle) → form mock matching that handle (or null)
+     *   Form::all()         → Collection of all form mocks
+     *
+     * Pass keyed by handle, e.g. ['contact' => $form, 'newsletter' => $form2].
+     *
+     * @param  array<string, Mockery\MockInterface>  $forms
+     */
+    function bindFormFacade(array $forms): void
+    {
+        Form::shouldReceive('find')->andReturnUsing(function ($handle) use ($forms): ?Mockery\MockInterface {
+            return $forms[(string) $handle] ?? null;
+        });
+
+        Form::shouldReceive('all')->andReturn(new Collection(array_values($forms)));
+    }
+}
+
+if (! function_exists('seedSubmissionWithSync')) {
+    /**
+     * Build a FakeSubmission carrying a `mailerlite_sync.attempts[]` block shaped
+     * exactly as the runtime ActivityLogger would write it. Returns metadata
+     * including the read-side ActivityLogEntry DTO for the seeded attempt.
+     *
+     * Replaces the JSONL-era `seedActivityLogEntry()` helper — see documentation.md
+     * § Phase 6 D-05 (submissions-as-source-of-truth).
+     *
+     * Caller still needs to wire Form::find() / Form::all() via {@see bindFormFacade()}
+     * if the test exercises read-side paths.
      *
      * @param  array{
      *     form_handle?: string,
@@ -47,24 +95,63 @@ if (! function_exists('seedActivityLogEntry')) {
      *     payload?: array<string, mixed>,
      *     error_message?: string|null,
      * }  $attrs
+     * @return array{
+     *     attempt_id: string,
+     *     submission_id: string,
+     *     form_handle: string,
+     *     submission: FakeSubmission,
+     *     entry: ActivityLogEntry,
+     * }
      */
-    function seedActivityLogEntry(array $attrs = [], ?Carbon $createdAt = null): ActivityLogEntry
+    function seedSubmissionWithSync(array $attrs = [], ?Carbon $createdAt = null): array
     {
-        $entry = new ActivityLogEntry(
-            id: (string) Str::uuid(),
-            form_handle: (string) ($attrs['form_handle'] ?? 'contact'),
-            submission_id: array_key_exists('submission_id', $attrs)
-                ? (is_string($attrs['submission_id']) ? $attrs['submission_id'] : null)
-                : null,
-            status: (string) ($attrs['status'] ?? 'success'),
-            payload: isset($attrs['payload']) && is_array($attrs['payload']) ? $attrs['payload'] : [],
-            error_message: array_key_exists('error_message', $attrs)
-                ? (is_string($attrs['error_message']) ? $attrs['error_message'] : null)
-                : null,
-            created_at: $createdAt ?? Carbon::now(),
-        );
-        ActivityLogStore::append($entry);
+        $formHandle = (string) ($attrs['form_handle'] ?? 'contact');
+        $submissionId = (string) (array_key_exists('submission_id', $attrs) && is_string($attrs['submission_id'])
+            ? $attrs['submission_id']
+            : 'sub-'.Str::uuid()->toString());
+        $status = (string) ($attrs['status'] ?? 'success');
+        $payload = isset($attrs['payload']) && is_array($attrs['payload']) ? $attrs['payload'] : [];
+        $errorMessage = array_key_exists('error_message', $attrs)
+            ? (is_string($attrs['error_message']) ? $attrs['error_message'] : null)
+            : null;
 
-        return $entry;
+        $attemptId = (string) Str::uuid();
+        $attemptedAt = ($createdAt ?? Carbon::now())->toIso8601String();
+
+        $attempt = [
+            'id' => $attemptId,
+            'attempted_at' => $attemptedAt,
+            'status' => $status,
+            'payload' => $payload,
+            'error_message' => $errorMessage,
+        ];
+
+        $form = Mockery::mock(FormContract::class);
+        $form->shouldReceive('handle')->andReturn($formHandle);
+        $form->shouldReceive('title')->andReturn(ucfirst($formHandle));
+
+        $submission = new FakeSubmission(
+            id: $submissionId,
+            form: $form,
+            data: ['mailerlite_sync' => ['attempts' => [$attempt]]],
+        );
+
+        $entry = ActivityLogEntry::fromAttempt(
+            attempt: $attempt,
+            formHandle: $formHandle,
+            submissionId: $submissionId,
+        );
+
+        if ($entry === null) {
+            throw new RuntimeException('seedSubmissionWithSync failed to project ActivityLogEntry');
+        }
+
+        return [
+            'attempt_id' => $attemptId,
+            'submission_id' => $submissionId,
+            'form_handle' => $formHandle,
+            'submission' => $submission,
+            'entry' => $entry,
+        ];
     }
 }

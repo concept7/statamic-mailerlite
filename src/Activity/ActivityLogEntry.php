@@ -6,18 +6,18 @@ namespace Concept7\StatamicMailerLite\Activity;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
+use Statamic\Contracts\Forms\Submission;
+use Statamic\Facades\Form;
 
 /**
- * Append-only activity log row backed by a JSONL file.
+ * Read-side DTO over the per-submission `mailerlite_sync.attempts[]` annotation.
  *
- * Was an Eloquent model (Phase 2 D-16). v1.0 marketplace drops the DB —
- * see documentation.md § Phase 6 D-04.
+ * Storage source-of-truth is the Statamic Submission YAML — see documentation.md
+ * § Phase 6 D-05 (submissions-as-source-of-truth). Field shape preserved from the
+ * original Eloquent schema (Phase 2 D-16) for read-side back-compat with Phase 4
+ * controllers and the retry endpoint.
  *
- * Field shape preserved from the original Eloquent schema for read-side
- * back-compat with Phase 4 controllers, the retry endpoint, and the prune
- * command. `tenant_id` is intentionally omitted (multi-tenancy dropped per
- * Phase 6 D-01).
+ * Was an Eloquent model (D-16), then a JSONL POPO (D-04, SUPERSEDED).
  */
 final class ActivityLogEntry
 {
@@ -35,52 +35,120 @@ final class ActivityLogEntry
     ) {}
 
     /**
-     * Append-only — appends a single row to the JSONL store.
+     * All attempts from a given submission, oldest-first (insertion order).
      *
-     * @param  array{
-     *     form_handle: string,
-     *     submission_id?: string|null,
-     *     status: string,
-     *     payload?: array<string, mixed>,
-     *     error_message?: string|null,
-     * }  $attrs
+     * @return Collection<int, self>
      */
-    public static function create(array $attrs): self
+    public static function forSubmission(Submission $submission): Collection
     {
-        $entry = new self(
-            id: (string) Str::uuid(),
-            form_handle: (string) $attrs['form_handle'],
-            submission_id: isset($attrs['submission_id'])
-                ? (string) $attrs['submission_id']
-                : null,
-            status: (string) $attrs['status'],
-            payload: isset($attrs['payload']) && is_array($attrs['payload'])
-                ? $attrs['payload']
-                : [],
-            error_message: isset($attrs['error_message'])
-                ? (string) $attrs['error_message']
-                : null,
-            created_at: Carbon::now(),
-        );
-        ActivityLogStore::append($entry);
+        $sync = $submission->get('mailerlite_sync');
+        if (! is_array($sync)) {
+            return new Collection;
+        }
 
-        return $entry;
+        $attempts = $sync['attempts'] ?? [];
+        if (! is_array($attempts)) {
+            return new Collection;
+        }
+
+        $formHandle = $submission->form()->handle();
+        $submissionId = (string) $submission->id();
+
+        return collect($attempts)
+            ->map(static fn (mixed $attempt): ?self => self::fromAttempt(
+                attempt: $attempt,
+                formHandle: $formHandle,
+                submissionId: $submissionId,
+            ))
+            ->filter()
+            ->values();
     }
 
     /**
-     * Return all entries oldest-first (insertion order = chronological order;
-     * call ->sortByDesc('created_at') at the call site if you want newest-first).
+     * All attempts across all submissions of one form.
      *
-     * @return Collection<int, ActivityLogEntry>
+     * @return Collection<int, self>
+     */
+    public static function forForm(string $formHandle): Collection
+    {
+        $form = Form::find($formHandle);
+        if ($form === null) {
+            return new Collection;
+        }
+
+        /** @var Collection<int, self> $entries */
+        $entries = collect($form->submissions())
+            ->flatMap(static fn (Submission $submission): Collection => self::forSubmission($submission));
+
+        return $entries->values();
+    }
+
+    /**
+     * All attempts across all forms. Used by the dashboard health summary.
+     *
+     * @return Collection<int, self>
      */
     public static function all(): Collection
     {
-        return ActivityLogStore::all();
+        /** @var Collection<int, self> $entries */
+        $entries = collect(Form::all())
+            ->flatMap(static fn ($form): Collection => self::forForm((string) $form->handle()));
+
+        return $entries->values();
     }
 
-    public static function find(string $id): ?self
+    /**
+     * Find an attempt by its UUID. Scans the given form if provided, all forms otherwise.
+     */
+    public static function find(string $id, ?string $formHandle = null): ?self
     {
-        return self::all()->firstWhere('id', $id);
+        $collection = $formHandle !== null
+            ? self::forForm($formHandle)
+            : self::all();
+
+        return $collection->firstWhere('id', $id);
+    }
+
+    /**
+     * Project a single attempt array (as stored in `mailerlite_sync.attempts[]`)
+     * into a read-side DTO. Returns null on malformed/incomplete attempts.
+     */
+    public static function fromAttempt(
+        mixed $attempt,
+        string $formHandle,
+        ?string $submissionId,
+    ): ?self {
+        if (! is_array($attempt)) {
+            return null;
+        }
+
+        $idRaw = $attempt['id'] ?? null;
+        $id = is_string($idRaw) ? $idRaw : '';
+        if ($id === '') {
+            return null;
+        }
+
+        $createdAtRaw = $attempt['attempted_at'] ?? null;
+        $createdAt = is_string($createdAtRaw) && $createdAtRaw !== ''
+            ? Carbon::parse($createdAtRaw)
+            : Carbon::now();
+
+        $payloadRaw = $attempt['payload'] ?? [];
+        /** @var array<string, mixed> $payload */
+        $payload = is_array($payloadRaw) ? $payloadRaw : [];
+
+        $errorMessageRaw = $attempt['error_message'] ?? null;
+        $errorMessage = is_string($errorMessageRaw) ? $errorMessageRaw : null;
+
+        return new self(
+            id: $id,
+            form_handle: $formHandle,
+            submission_id: $submissionId,
+            status: (string) ($attempt['status'] ?? ''),
+            payload: $payload,
+            error_message: $errorMessage,
+            created_at: $createdAt,
+        );
     }
 
     /**
@@ -97,32 +165,5 @@ final class ActivityLogEntry
             'error_message' => $this->error_message,
             'created_at' => $this->created_at->toIso8601String(),
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    public static function fromArray(array $data): self
-    {
-        $createdAtRaw = $data['created_at'] ?? null;
-        $createdAt = is_string($createdAtRaw) && $createdAtRaw !== ''
-            ? Carbon::parse($createdAtRaw)
-            : Carbon::now();
-
-        return new self(
-            id: (string) ($data['id'] ?? Str::uuid()),
-            form_handle: (string) ($data['form_handle'] ?? ''),
-            submission_id: isset($data['submission_id'])
-                ? (string) $data['submission_id']
-                : null,
-            status: (string) ($data['status'] ?? ''),
-            payload: isset($data['payload']) && is_array($data['payload'])
-                ? $data['payload']
-                : [],
-            error_message: isset($data['error_message'])
-                ? (string) $data['error_message']
-                : null,
-            created_at: $createdAt,
-        );
     }
 }

@@ -4,31 +4,49 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Concept7\StatamicMailerLite\Activity\ActivityLogger;
-use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
 use Concept7\StatamicMailerLite\MailerLite\Contracts\MailerLiteServiceInterface;
 use Concept7\StatamicMailerLite\MailerLite\Exceptions\MailerLiteHttpException;
 use Concept7\StatamicMailerLite\MailerLite\Exceptions\MailerLiteValidationException;
 use Concept7\StatamicMailerLite\Storage\StorageDriverInterface;
 use Concept7\StatamicMailerLite\Sync\SyncSubscriberJob;
+use Concept7\StatamicMailerLite\Tests\Fixtures\FakeSubmission;
 use Concept7\StatamicMailerLite\Tests\Sync\Fixtures\TestableSyncSubscriberJob;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Facades\Form;
 use Statamic\Forms\Submission as StatamicSubmission;
 
-beforeEach(function (): void {
-    // Q1 Option A — tests use the in-memory `submissionData` path, so the Job's
-    // `loadSubmission()` calls `Form::find($formHandle)` and then `$form->makeSubmission()`.
-    // We mock the Form facade to return a Form contract whose `makeSubmission()`
-    // produces a synthetic Submission (no Stache lookup required).
+/**
+ * Wire Form::find / Form::all to a form mock whose `submission($id)` resolves to
+ * the given FakeSubmission. This is the submission the ActivityLogger annotates
+ * inside the job's `finally` block.
+ */
+function bindSyncForm(string $handle, FakeSubmission $fake): FakeSubmission
+{
     $form = Mockery::mock(FormContract::class);
-    $form->shouldReceive('makeSubmission')->andReturnUsing(function (): StatamicSubmission {
-        return new StatamicSubmission;
+    $form->shouldReceive('handle')->andReturn($handle);
+    $form->shouldReceive('title')->andReturn(ucfirst($handle));
+    $form->shouldReceive('store')->andReturn(true);
+    // makeSubmission() returns a fresh in-memory Statamic submission — the job's
+    // loadSubmission() uses this for the submissionData (in-memory) path.
+    $form->shouldReceive('makeSubmission')->andReturnUsing(fn (): StatamicSubmission => new StatamicSubmission);
+    // submission($id) returns the FakeSubmission — the ActivityLogger annotates it.
+    $form->shouldReceive('submission')->andReturnUsing(function ($id) use ($fake): ?FakeSubmission {
+        return (string) $fake->id() === (string) $id ? $fake : null;
     });
+    $form->shouldReceive('submissions')->andReturn(new Collection([$fake]));
 
-    Form::shouldReceive('find')->andReturn($form);
-});
+    $fake->form($form);
+
+    Form::shouldReceive('find')->andReturnUsing(function ($requested) use ($handle, $form) {
+        return $requested === $handle ? $form : null;
+    });
+    Form::shouldReceive('all')->andReturn(new Collection([$form]));
+
+    return $fake;
+}
 
 afterEach(function (): void {
     Mockery::close();
@@ -52,7 +70,6 @@ it('declares constructor with exactly four public readonly parameters in the loc
     expect($params[2]->getName())->toBe('submissionData');
     expect((string) $params[2]->getType())->toBe('?array');
 
-    // All three params are public readonly (constructor promotion).
     foreach ($params as $param) {
         $property = $reflection->getProperty($param->getName());
         expect($property->isReadOnly())->toBeTrue();
@@ -78,7 +95,9 @@ it('declares retry config — tries=3 and backoff=[60,300,900]', function (): vo
     expect($job->backoff)->toBe([60, 300, 900]);
 });
 
-it('handles success outcome and writes one success activity_log row', function (): void {
+it('handles success outcome and writes one success attempt onto the submission', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-success', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k_live_apikey');
     $driver->shouldReceive('getFormConfig')->with('contact')->andReturn([
@@ -95,24 +114,22 @@ it('handles success outcome and writes one success activity_log row', function (
         ->with('k_live_apikey', 'jane@example.com', ['subscriber_name' => 'Jane'], ['group-1'], '203.0.113.7')
         ->andReturn(['status_code' => 200]);
 
-    $logger = app(ActivityLogger::class);
-
     $job = new SyncSubscriberJob(
         submissionId: 'sub-success',
         formHandle: 'contact',
         submissionData: ['email' => 'jane@example.com', 'name' => 'Jane', 'ip_address' => '203.0.113.7'],
     );
 
-    $job->handle($driver, $service, $logger);
+    $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $rows = ActivityLogEntry::all();
-    expect($rows)->toHaveCount(1);
-    expect($rows->first()->status)->toBe('success');
-    expect($rows->first()->form_handle)->toBe('contact');
-    expect($rows->first()->submission_id)->toBe('sub-success');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts)->toHaveCount(1);
+    expect($attempts[0]['status'])->toBe('success');
 });
 
 it('classifies validation exception as permanent_failure and does not retry (SYNC-08 + D-09)', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-invalid', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k_live');
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'groups' => [], 'fields' => []]);
@@ -122,34 +139,27 @@ it('classifies validation exception as permanent_failure and does not retry (SYN
         ->once()
         ->andThrow(new MailerLiteValidationException('Email is invalid', 422));
 
-    $logger = app(ActivityLogger::class);
-
-    // Use TestableSyncSubscriberJob fixture (extends SyncSubscriberJob, overrides fail()).
-    // SyncSubscriberJob is non-final so this fixture can extend it (deviation from
-    // Phase 1 all-classes-final pattern, justified by Mockery+final incompatibility).
     $job = new TestableSyncSubscriberJob(
         submissionId: 'sub-invalid',
         formHandle: 'contact',
         submissionData: ['email' => 'bogus', 'ip_address' => '127.0.0.1'],
     );
 
-    // WR-04: handle() now throws AFTER calling fail() so direct callers see the
-    // failure. The fixture still captures the exception in failedWith, AND the
-    // throw propagates. The finally block runs before the throw (PHP guarantees
-    // this), so the activity log row is still written.
-    expect(fn () => $job->handle($driver, $service, $logger))
+    expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class, 'Email is invalid');
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
     expect($job->failedWith->getMessage())->toBe('Email is invalid');
 
-    $rows = ActivityLogEntry::all();
-    expect($rows)->toHaveCount(1);
-    expect($rows->first()->status)->toBe('permanent_failure');
-    expect($rows->first()->error_message)->toBe('Email is invalid');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts)->toHaveCount(1);
+    expect($attempts[0]['status'])->toBe('permanent_failure');
+    expect($attempts[0]['error_message'])->toBe('Email is invalid');
 });
 
 it('classifies http exception as transient_failure and re-throws so Laravel retries (SYNC-08 + D-09)', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-503', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k_live');
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'groups' => [], 'fields' => []]);
@@ -159,53 +169,51 @@ it('classifies http exception as transient_failure and re-throws so Laravel retr
         ->once()
         ->andThrow(new MailerLiteHttpException('Service unavailable', 503));
 
-    $logger = app(ActivityLogger::class);
-
     $job = new SyncSubscriberJob(
         submissionId: 'sub-503',
         formHandle: 'contact',
         submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
     );
 
-    expect(fn () => $job->handle($driver, $service, $logger))
+    expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteHttpException::class);
 
-    $rows = ActivityLogEntry::all();
-    expect($rows)->toHaveCount(1);
-    expect($rows->first()->status)->toBe('transient_failure');
-    expect($rows->first()->error_message)->toBe('Service unavailable');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts)->toHaveCount(1);
+    expect($attempts[0]['status'])->toBe('transient_failure');
+    expect($attempts[0]['error_message'])->toBe('Service unavailable');
 });
 
-it('short-circuits on empty API key with permanent_failure log entry (D-08 + Pitfall 1)', function (): void {
+it('short-circuits on empty API key with permanent_failure attempt (D-08 + Pitfall 1)', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-empty-key', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn(''); // empty
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'groups' => [], 'fields' => []]);
 
     $service = Mockery::mock(MailerLiteServiceInterface::class);
-    $service->shouldNotReceive('upsertSubscriber'); // SDK never called
+    $service->shouldNotReceive('upsertSubscriber');
 
-    $logger = app(ActivityLogger::class);
-
-    // Use TestableSyncSubscriberJob fixture (extends SyncSubscriberJob, overrides fail()).
     $job = new TestableSyncSubscriberJob(
         submissionId: 'sub-empty-key',
         formHandle: 'contact',
         submissionData: ['email' => 'a@b.com', 'ip_address' => '127.0.0.1'],
     );
 
-    // WR-04: empty-API-key arm now throws after fail() so direct callers see it.
-    expect(fn () => $job->handle($driver, $service, $logger))
+    expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class, 'API key not configured');
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
 
-    $rows = ActivityLogEntry::all();
-    expect($rows)->toHaveCount(1);
-    expect($rows->first()->status)->toBe('permanent_failure');
-    expect($rows->first()->error_message)->toBe('API key not configured');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts)->toHaveCount(1);
+    expect($attempts[0]['status'])->toBe('permanent_failure');
+    expect($attempts[0]['error_message'])->toBe('API key not configured');
 });
 
 it('filters empty-string field values before calling the service (SYNC-07 + D-14)', function (): void {
+    bindSyncForm('contact', new FakeSubmission('sub-filter', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
@@ -220,7 +228,6 @@ it('filters empty-string field values before calling the service (SYNC-07 + D-14
     $service = Mockery::mock(MailerLiteServiceInterface::class);
     $service->shouldReceive('upsertSubscriber')
         ->once()
-        // 'phone' is empty string in submission; should NOT appear in $fields.
         ->with('k', 'a@b.com', ['subscriber_name' => 'Jane'], [], '127.0.0.1')
         ->andReturn(['status_code' => 200]);
 
@@ -234,6 +241,8 @@ it('filters empty-string field values before calling the service (SYNC-07 + D-14
 });
 
 it('forwards groups + ip_address to the service (SYNC-06)', function (): void {
+    bindSyncForm('contact', new FakeSubmission('sub-grp', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
@@ -258,6 +267,8 @@ it('forwards groups + ip_address to the service (SYNC-06)', function (): void {
 });
 
 it('uses Phase 1 D-02 form-config shape — translates form_field => mailerlite_field (D-15)', function (): void {
+    bindSyncForm('contact', new FakeSubmission('sub-d15', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
@@ -290,7 +301,18 @@ it('uses Phase 1 D-02 form-config shape — translates form_field => mailerlite_
     $job->handle($driver, $service, app(ActivityLogger::class));
 });
 
-it('Q1 Option A: when submissionData is non-null, does not load from disk (store: false path)', function (): void {
+it('Q1 Option A: when submissionData is non-null, does not load from disk (store: false path; warn-skip on log)', function (): void {
+    // form.store:false → no on-disk submission for the logger to annotate.
+    // The logger warns and skips; the job's primary outcome (success) is unaffected.
+    $form = Mockery::mock(FormContract::class);
+    $form->shouldReceive('handle')->andReturn('contact');
+    $form->shouldReceive('store')->andReturn(false);
+    $form->shouldReceive('makeSubmission')->andReturnUsing(fn (): StatamicSubmission => new StatamicSubmission);
+    $form->shouldReceive('submission')->andReturn(null); // not on disk
+    $form->shouldReceive('submissions')->andReturn(new Collection);
+    Form::shouldReceive('find')->andReturn($form);
+    Form::shouldReceive('all')->andReturn(new Collection([$form]));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'groups' => [], 'fields' => []]);
@@ -301,23 +323,27 @@ it('Q1 Option A: when submissionData is non-null, does not load from disk (store
         ->andReturn(['status_code' => 200]);
 
     $job = new SyncSubscriberJob(
-        submissionId: 'in-memory-only', // would not be findable on disk
+        submissionId: 'in-memory-only',
         formHandle: 'contact',
         submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
     );
 
-    // Should not throw despite submissionId not existing in any persisted form data.
+    // Must not throw — logger handles missing submission gracefully.
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    expect(ActivityLogEntry::all()->where('submission_id', 'in-memory-only')->count())->toBe(1);
+    // No on-disk submission means no annotation; ActivityLogEntry::all() is empty
+    // for this submission_id. D-05 design constraint, documented in § Phase 6 D-05.
+    expect(ActivityLogEntry::all()->where('submission_id', 'in-memory-only')->count())->toBe(0);
 });
 
 it('CR-01: resolves email field name from config[email_field] when set', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-cr01-custom', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
         'enabled' => true,
-        'email_field' => 'email_address', // host form uses non-default field name
+        'email_field' => 'email_address',
         'groups' => [],
         'fields' => [],
     ]);
@@ -336,52 +362,52 @@ it('CR-01: resolves email field name from config[email_field] when set', functio
 
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr01-custom');
-    expect($row)->not->toBeNull();
-    expect($row->status)->toBe('success');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('success');
 });
 
 it('CR-01: classifies missing/empty email as permanent_failure with actionable message', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-cr01-missing', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k_live');
     $driver->shouldReceive('getFormConfig')->andReturn([
         'enabled' => true,
-        'email_field' => 'email_address', // host form uses this handle
+        'email_field' => 'email_address',
         'groups' => [],
         'fields' => [],
     ]);
 
     $service = Mockery::mock(MailerLiteServiceInterface::class);
-    $service->shouldNotReceive('upsertSubscriber'); // SDK never called when email missing
+    $service->shouldNotReceive('upsertSubscriber');
 
-    // Submission missing the email_address field — Job must NOT silently send email: ''
     $job = new TestableSyncSubscriberJob(
         submissionId: 'sub-cr01-missing',
         formHandle: 'contact',
         submissionData: ['name' => 'Jane', 'ip_address' => '127.0.0.1'],
     );
 
-    // WR-04: empty-email arm now throws after fail() so direct callers see it.
     expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class);
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
     expect($job->failedWith->getMessage())->toContain('email_address');
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr01-missing');
-    expect($row)->not->toBeNull();
-    expect($row->status)->toBe('permanent_failure');
-    expect($row->error_message)->toContain('email_address');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('permanent_failure');
+    expect($attempts[0]['error_message'])->toContain('email_address');
 });
 
 it('CR-02: classifies malformed fields[] entry (missing mailerlite_field) as permanent_failure', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-cr02-malformed', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
         'enabled' => true,
         'groups' => [],
         'fields' => [
-            ['form_field' => 'name'], // malformed — missing mailerlite_field
+            ['form_field' => 'name'],
         ],
     ]);
 
@@ -394,26 +420,26 @@ it('CR-02: classifies malformed fields[] entry (missing mailerlite_field) as per
         submissionData: ['email' => 'jane@example.com', 'name' => 'Jane', 'ip_address' => '127.0.0.1'],
     );
 
-    // WR-04: validation-catch arm throws after fail().
     expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class);
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
     expect($job->failedWith->getMessage())->toContain('Malformed');
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr02-malformed');
-    expect($row)->not->toBeNull();
-    expect($row->status)->toBe('permanent_failure');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('permanent_failure');
 });
 
 it('CR-02: classifies malformed fields[] entry (non-string form_field) as permanent_failure', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-cr02-nonstring', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
         'enabled' => true,
         'groups' => [],
         'fields' => [
-            ['form_field' => 123, 'mailerlite_field' => 'name'], // non-string form_field
+            ['form_field' => 123, 'mailerlite_field' => 'name'],
         ],
     ]);
 
@@ -426,23 +452,24 @@ it('CR-02: classifies malformed fields[] entry (non-string form_field) as perman
         submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
     );
 
-    // WR-04
     expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class);
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr02-nonstring');
-    expect($row->status)->toBe('permanent_failure');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('permanent_failure');
 });
 
 it('CR-02: classifies non-array fields config as permanent_failure', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-cr02-notarray', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
         'enabled' => true,
         'groups' => [],
-        'fields' => 'not-an-array', // wholly malformed
+        'fields' => 'not-an-array',
     ]);
 
     $service = Mockery::mock(MailerLiteServiceInterface::class);
@@ -454,22 +481,22 @@ it('CR-02: classifies non-array fields config as permanent_failure', function ()
         submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
     );
 
-    // WR-04
     expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class);
 
     expect($job->failedWith)->toBeInstanceOf(MailerLiteValidationException::class);
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-cr02-notarray');
-    expect($row->status)->toBe('permanent_failure');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('permanent_failure');
 });
 
 it('CR-01: defaults to email_field=email when config omits the key (backward compat)', function (): void {
+    bindSyncForm('contact', new FakeSubmission('sub-cr01-default', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn([
         'enabled' => true,
-        // no email_field key — must default to 'email'
         'groups' => [],
         'fields' => [],
     ]);
@@ -490,10 +517,7 @@ it('CR-01: defaults to email_field=email when config omits the key (backward com
 });
 
 it('writes payload through the redactor before persistence (D-18 chain)', function (): void {
-    // This test validates that ActivityLogger.log() pipeline is invoked with the
-    // payload assembled in handle(); ActivityLogger itself redacts (Plan 02-03).
-    // We assert the persisted payload column does NOT contain a "password" key
-    // even though the submission data DID contain one.
+    $fake = bindSyncForm('contact', new FakeSubmission('sub-redact', Mockery::mock(FormContract::class)));
 
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
@@ -501,8 +525,6 @@ it('writes payload through the redactor before persistence (D-18 chain)', functi
         'enabled' => true,
         'groups' => [],
         'fields' => [
-            // The 'password' field is in the form config — Job will map it.
-            // ActivityLogger's redactor will strip it before DB insert.
             ['form_field' => 'password', 'mailerlite_field' => 'password'],
         ],
     ]);
@@ -518,128 +540,102 @@ it('writes payload through the redactor before persistence (D-18 chain)', functi
 
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-redact');
-    expect($row)->not->toBeNull();
-    expect($row->payload)->not->toHaveKey('password'); // top-level: redacted
+    $attempt = $fake->get('mailerlite_sync')['attempts'][0];
+    expect($attempt['payload'])->not->toHaveKey('password'); // top-level: redacted
 });
 
 it('SYNC-XX: activity-log write failure in finally degrades to Log::warning — never propagates to submitter', function (): void {
-    // Regression test for the stacked failure observed in Phase 03 UAT:
-    // When the activity-log write fails (Phase 6 D-04 file-backed: disk full,
-    // permissions, parent-dir-is-a-file), the exception must NOT escape the
-    // job and reach the HTTP response. The submitter must see success.
-    // The failure is logged at Log::warning level instead.
-    //
-    // ActivityLogger is final — cannot Mockery-mock. We point the store at an
-    // unwritable path (parent is a regular file, not a dir) so the real
-    // ActivityLogger.log() raises an ErrorException from file_put_contents.
+    // Phase 6 D-05 regression: when the logger's $submission->save() throws (disk
+    // full, permissions, host gone), the job's finally-block wrap MUST catch and
+    // degrade to Log::warning. The form submitter must see success.
+    $fake = new FakeSubmission('sub-logfail', Mockery::mock(FormContract::class));
+    $fake->throwOnSave(new RuntimeException('disk full'));
+    bindSyncForm('contact', $fake);
 
-    $blocker = tempnam(sys_get_temp_dir(), 'ml-block-');
-    ActivityLogStore::$pathOverride = $blocker.'/activity-log.jsonl';
+    $driver = Mockery::mock(StorageDriverInterface::class);
+    $driver->shouldReceive('getApiKey')->andReturn('k_live');
+    $driver->shouldReceive('getFormConfig')->andReturn([
+        'enabled' => true,
+        'groups' => [],
+        'fields' => [],
+    ]);
 
-    try {
-        $driver = Mockery::mock(StorageDriverInterface::class);
-        $driver->shouldReceive('getApiKey')->andReturn('k_live');
-        $driver->shouldReceive('getFormConfig')->andReturn([
-            'enabled' => true,
-            'groups' => [],
-            'fields' => [],
-        ]);
+    $service = Mockery::mock(MailerLiteServiceInterface::class);
+    $service->shouldReceive('upsertSubscriber')
+        ->once()
+        ->andReturn(['status_code' => 200]);
 
-        $service = Mockery::mock(MailerLiteServiceInterface::class);
-        $service->shouldReceive('upsertSubscriber')
-            ->once()
-            ->andReturn(['status_code' => 200]);
+    Log::spy();
 
-        Log::spy();
+    $job = new SyncSubscriberJob(
+        submissionId: 'sub-logfail',
+        formHandle: 'contact',
+        submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
+    );
 
-        $job = new SyncSubscriberJob(
-            submissionId: 'sub-logfail',
-            formHandle: 'contact',
-            submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
+    // Must NOT throw.
+    $job->handle($driver, $service, app(ActivityLogger::class));
+
+    Log::shouldHaveReceived('warning')
+        ->once()
+        ->with(
+            'MailerLite activity log write failed — submission sync outcome not persisted',
+            Mockery::on(function (array $context): bool {
+                return ($context['form_handle'] ?? '') === 'contact'
+                    && ($context['submission_id'] ?? '') === 'sub-logfail'
+                    && ($context['sync_status'] ?? '') === 'success'
+                    && isset($context['log_error']);
+            }),
         );
-
-        // Must NOT throw — the job handles the log failure gracefully.
-        $job->handle($driver, $service, app(ActivityLogger::class));
-
-        // A Log::warning must have been emitted with the failure context.
-        Log::shouldHaveReceived('warning')
-            ->once()
-            ->with(
-                'MailerLite activity log write failed — submission sync outcome not persisted',
-                Mockery::on(function (array $context): bool {
-                    return ($context['form_handle'] ?? '') === 'contact'
-                        && ($context['submission_id'] ?? '') === 'sub-logfail'
-                        && ($context['sync_status'] ?? '') === 'success'
-                        && isset($context['log_error']);
-                }),
-            );
-    } finally {
-        @unlink($blocker);
-        ActivityLogStore::$pathOverride = null;
-    }
 });
 
 it('SYNC-XX: activity-log write failure during permanent_failure path degrades to Log::warning', function (): void {
-    // The stacked-failure scenario from the UAT bug report: validation throws ->
-    // catch arm sets permanent_failure -> finally tries to log -> log write fails ->
-    // previously this escaped to the HTTP response. Now it must not.
-    //
-    // ActivityLogger is final — cannot Mockery-mock. Point the file-backed store
-    // (Phase 6 D-04) at an unwritable path so file_put_contents raises an
-    // ErrorException — same code path the job's degrade-arm must catch. The
-    // validation exception (WR-04 re-throw) IS still surfaced; the I/O exception is NOT.
+    $fake = new FakeSubmission('sub-stacked', Mockery::mock(FormContract::class));
+    $fake->throwOnSave(new RuntimeException('disk full'));
+    bindSyncForm('contact', $fake);
 
-    $blocker = tempnam(sys_get_temp_dir(), 'ml-block-');
-    ActivityLogStore::$pathOverride = $blocker.'/activity-log.jsonl';
+    $driver = Mockery::mock(StorageDriverInterface::class);
+    $driver->shouldReceive('getApiKey')->andReturn('k_live');
+    $driver->shouldReceive('getFormConfig')->andReturn([
+        'enabled' => true,
+        'groups' => [],
+        'fields' => [
+            ['form_field' => 'email', 'mailerlite_field' => ['email']], // malformed
+        ],
+    ]);
 
-    try {
-        $driver = Mockery::mock(StorageDriverInterface::class);
-        $driver->shouldReceive('getApiKey')->andReturn('k_live');
-        $driver->shouldReceive('getFormConfig')->andReturn([
-            'enabled' => true,
-            'groups' => [],
-            'fields' => [
-                // array value where string is required — the exact real-world trigger
-                ['form_field' => 'email', 'mailerlite_field' => ['email']],
-            ],
-        ]);
+    $service = Mockery::mock(MailerLiteServiceInterface::class);
+    $service->shouldNotReceive('upsertSubscriber');
 
-        $service = Mockery::mock(MailerLiteServiceInterface::class);
-        $service->shouldNotReceive('upsertSubscriber');
+    Log::spy();
 
-        Log::spy();
+    $job = new TestableSyncSubscriberJob(
+        submissionId: 'sub-stacked',
+        formHandle: 'contact',
+        submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
+    );
 
-        $job = new TestableSyncSubscriberJob(
-            submissionId: 'sub-stacked',
-            formHandle: 'contact',
-            submissionData: ['email' => 'jane@example.com', 'ip_address' => '127.0.0.1'],
+    // The validation exception (permanent_failure) IS still re-thrown (WR-04).
+    // The log-write exception must NOT replace or wrap it.
+    expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
+        ->toThrow(MailerLiteValidationException::class, 'Malformed fields[0]');
+
+    Log::shouldHaveReceived('warning')
+        ->once()
+        ->with(
+            'MailerLite activity log write failed — submission sync outcome not persisted',
+            Mockery::on(function (array $context): bool {
+                return ($context['sync_status'] ?? '') === 'permanent_failure'
+                    && isset($context['log_error']);
+            }),
         );
-
-        // The validation exception (permanent_failure) IS still re-thrown (WR-04) —
-        // the job signals failure to the queue worker. But the DB exception from the
-        // log write must NOT replace or wrap it.
-        expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
-            ->toThrow(MailerLiteValidationException::class, 'Malformed fields[0]');
-
-        Log::shouldHaveReceived('warning')
-            ->once()
-            ->with(
-                'MailerLite activity log write failed — submission sync outcome not persisted',
-                Mockery::on(function (array $context): bool {
-                    return ($context['sync_status'] ?? '') === 'permanent_failure'
-                        && isset($context['log_error']);
-                }),
-            );
-    } finally {
-        @unlink($blocker);
-        ActivityLogStore::$pathOverride = null;
-    }
 });
 
 // ─── Phase 04 CP-05 — Post-mapped retry payload (T-04-RETRY-DOUBLE-MAP) ────────
 
 it('skips mapFields when submissionData is post-mapped — uses fields/groups/email/ip_address directly', function (): void {
+    bindSyncForm('contact', new FakeSubmission('retry-xxx', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k_live');
     $driver->shouldReceive('getFormConfig')->andReturn([
@@ -668,7 +664,9 @@ it('skips mapFields when submissionData is post-mapped — uses fields/groups/em
     $job->handle($driver, $service, app(ActivityLogger::class));
 });
 
-it('post-mapped path still writes a success activity_log row in the finally block', function (): void {
+it('post-mapped path still writes a success attempt in the finally block', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('retry-yyy', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'fields' => [], 'groups' => []]);
@@ -684,12 +682,13 @@ it('post-mapped path still writes a success activity_log row in the finally bloc
 
     $job->handle($driver, $service, app(ActivityLogger::class));
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'retry-yyy');
-    expect($row)->not->toBeNull();
-    expect($row->status)->toBe('success');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('success');
 });
 
 it('post-mapped path raises permanent_failure when email key is empty in the stored payload', function (): void {
+    $fake = bindSyncForm('contact', new FakeSubmission('retry-empty-email', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'fields' => [], 'groups' => []]);
@@ -706,13 +705,14 @@ it('post-mapped path raises permanent_failure when email key is empty in the sto
     expect(fn () => $job->handle($driver, $service, app(ActivityLogger::class)))
         ->toThrow(MailerLiteValidationException::class);
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'retry-empty-email');
-    expect($row)->not->toBeNull();
-    expect($row->status)->toBe('permanent_failure');
-    expect($row->error_message)->toContain('empty email');
+    $attempts = $fake->get('mailerlite_sync')['attempts'];
+    expect($attempts[0]['status'])->toBe('permanent_failure');
+    expect($attempts[0]['error_message'])->toContain('empty email');
 });
 
 it('post-mapped detection requires fields to be an array — string fields fall through to mapFields', function (): void {
+    bindSyncForm('contact', new FakeSubmission('edge-string-fields', Mockery::mock(FormContract::class)));
+
     $driver = Mockery::mock(StorageDriverInterface::class);
     $driver->shouldReceive('getApiKey')->andReturn('k');
     $driver->shouldReceive('getFormConfig')->andReturn(['enabled' => true, 'fields' => [], 'groups' => []]);

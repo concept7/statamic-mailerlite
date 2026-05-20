@@ -26,8 +26,7 @@ class ActivityController extends CpController
         $handle = $form->handle();
 
         // WR-05: cap at 500 rows to bound the Inertia payload — see documentation.md § Phase 4 WR-05.
-        $entries = ActivityLogEntry::all()
-            ->where('form_handle', $handle)
+        $entries = ActivityLogEntry::forForm($handle)
             ->sortByDesc(fn (ActivityLogEntry $entry): int => $entry->created_at->getTimestamp())
             ->take(500)
             ->map(fn (ActivityLogEntry $entry): array => [

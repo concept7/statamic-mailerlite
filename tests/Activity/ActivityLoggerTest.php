@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
 use Concept7\StatamicMailerLite\Activity\ActivityLogger;
-use Concept7\StatamicMailerLite\Activity\ActivityLogStore;
 use Concept7\StatamicMailerLite\Activity\PayloadRedactor;
-
-beforeEach(function (): void {
-    ActivityLogStore::clear();
-});
+use Concept7\StatamicMailerLite\Tests\Fixtures\FakeSubmission;
+use Statamic\Contracts\Forms\Form as FormContract;
 
 afterEach(function (): void {
-    ActivityLogStore::clear();
-    ActivityLogStore::$pathOverride = null;
+    Mockery::close();
 });
 
 it('resolves ActivityLogger as a singleton via the container', function (): void {
@@ -39,7 +35,7 @@ it('declares constructor taking private readonly PayloadRedactor', function (): 
     expect($property->isPrivate())->toBeTrue();
 });
 
-it('exposes log as the only public method with the locked six-parameter signature', function (): void {
+it('exposes log as the only public method with the locked five-parameter signature', function (): void {
     $reflection = new ReflectionClass(ActivityLogger::class);
 
     expect($reflection->isFinal())->toBeTrue();
@@ -67,10 +63,15 @@ it('exposes log as the only public method with the locked six-parameter signatur
     expect((string) $method->getReturnType())->toBe('void');
 });
 
-it('persists a success row with all six columns populated and payload as array', function (): void {
-    $logger = app(ActivityLogger::class);
+it('persists a success attempt with all six columns populated and payload as array', function (): void {
+    $submission = new FakeSubmission(
+        id: 'sub-001',
+        form: Mockery::mock(FormContract::class),
+    );
+    $form = makeFakeForm('contact', [$submission]);
+    bindFormFacade(['contact' => $form]);
 
-    $logger->log(
+    app(ActivityLogger::class)->log(
         formHandle: 'contact',
         submissionId: 'sub-001',
         status: 'success',
@@ -78,23 +79,24 @@ it('persists a success row with all six columns populated and payload as array',
         errorMessage: null,
     );
 
-    $entries = ActivityLogEntry::all();
-    expect($entries)->toHaveCount(1);
-
-    $row = $entries->first();
-    expect($row->form_handle)->toBe('contact');
-    expect($row->submission_id)->toBe('sub-001');
-    expect($row->status)->toBe('success');
-    expect($row->payload)->toBe(['email' => 'jane@example.com', 'fields' => ['name' => 'Jane']]);
-    expect($row->error_message)->toBeNull();
-    expect($row->id)->toBeString()->not->toBeEmpty();
-    expect($row->created_at)->not->toBeNull();
+    $sync = $submission->get('mailerlite_sync');
+    expect($sync)->toBeArray()->toHaveKey('attempts');
+    expect($sync['attempts'])->toHaveCount(1);
+    $attempt = $sync['attempts'][0];
+    expect($attempt['status'])->toBe('success');
+    expect($attempt['payload'])->toBe(['email' => 'jane@example.com', 'fields' => ['name' => 'Jane']]);
+    expect($attempt['error_message'])->toBeNull();
+    expect($attempt['id'])->toBeString()->not->toBeEmpty();
+    expect($attempt['attempted_at'])->toBeString();
+    expect($submission->saveWasCalled())->toBeTrue();
 });
 
-it('persists a transient_failure row with errorMessage', function (): void {
-    $logger = app(ActivityLogger::class);
+it('persists a transient_failure attempt with errorMessage', function (): void {
+    $submission = new FakeSubmission(id: 'sub-002', form: Mockery::mock(FormContract::class));
+    $form = makeFakeForm('newsletter', [$submission]);
+    bindFormFacade(['newsletter' => $form]);
 
-    $logger->log(
+    app(ActivityLogger::class)->log(
         formHandle: 'newsletter',
         submissionId: 'sub-002',
         status: 'transient_failure',
@@ -102,16 +104,17 @@ it('persists a transient_failure row with errorMessage', function (): void {
         errorMessage: 'connection timeout',
     );
 
-    $row = ActivityLogEntry::all()->firstWhere('status', 'transient_failure');
+    $entries = ActivityLogEntry::all();
+    $row = $entries->firstWhere('status', 'transient_failure');
     expect($row)->not->toBeNull();
     expect($row->error_message)->toBe('connection timeout');
     expect($row->status)->toBe('transient_failure');
 });
 
-it('persists a permanent_failure row with null submissionId', function (): void {
-    $logger = app(ActivityLogger::class);
+it('skips when submissionId is null (warns, no annotation written)', function (): void {
+    bindFormFacade(['support' => makeFakeForm('support')]);
 
-    $logger->log(
+    app(ActivityLogger::class)->log(
         formHandle: 'support',
         submissionId: null,
         status: 'permanent_failure',
@@ -119,16 +122,15 @@ it('persists a permanent_failure row with null submissionId', function (): void 
         errorMessage: 'API key not configured',
     );
 
-    $row = ActivityLogEntry::all()->firstWhere('status', 'permanent_failure');
-    expect($row)->not->toBeNull();
-    expect($row->submission_id)->toBeNull();
-    expect($row->error_message)->toBe('API key not configured');
+    // No submission, no annotation — the constraint introduced by D-05.
+    expect(ActivityLogEntry::all())->toHaveCount(0);
 });
 
 it('redacts the payload before persistence', function (): void {
-    $logger = app(ActivityLogger::class);
+    $submission = new FakeSubmission(id: 'sub-redact', form: Mockery::mock(FormContract::class));
+    bindFormFacade(['signup' => makeFakeForm('signup', [$submission])]);
 
-    $logger->log(
+    app(ActivityLogger::class)->log(
         formHandle: 'signup',
         submissionId: 'sub-redact',
         status: 'success',
@@ -141,41 +143,50 @@ it('redacts the payload before persistence', function (): void {
         errorMessage: null,
     );
 
-    $row = ActivityLogEntry::all()->firstWhere('submission_id', 'sub-redact');
-    expect($row)->not->toBeNull();
-    expect($row->payload)->toBe(['email' => 'jane@example.com', 'name' => 'Jane']);
-    expect($row->payload)->not->toHaveKey('password');
-    expect($row->payload)->not->toHaveKey('token');
+    $stored = $submission->get('mailerlite_sync')['attempts'][0]['payload'];
+    expect($stored)->toBe(['email' => 'jane@example.com', 'name' => 'Jane']);
+    expect($stored)->not->toHaveKey('password');
+    expect($stored)->not->toHaveKey('token');
 });
 
-it('writes new rows for each call (append-only — D-17)', function (): void {
-    $logger = app(ActivityLogger::class);
+it('appends new attempts on each call (multi-attempt per submission — D-05 Option B)', function (): void {
+    $submission = new FakeSubmission(id: 'sub-1', form: Mockery::mock(FormContract::class));
+    bindFormFacade(['a' => makeFakeForm('a', [$submission])]);
 
+    $logger = app(ActivityLogger::class);
     $logger->log('a', 'sub-1', 'transient_failure', [], 'temp');
     $logger->log('a', 'sub-1', 'success', [], null);
 
-    $rows = ActivityLogEntry::all()->where('submission_id', 'sub-1');
-    expect($rows)->toHaveCount(2);
-    expect($rows->pluck('status')->all())->toContain('transient_failure', 'success');
+    $attempts = $submission->get('mailerlite_sync')['attempts'];
+    expect($attempts)->toHaveCount(2);
+    expect(array_column($attempts, 'status'))->toContain('transient_failure', 'success');
 });
 
-it('does not swallow exceptions when persistence fails', function (): void {
-    // Point the store at an unwritable path. file_put_contents() on a path
-    // whose parent directory is a regular file (not a directory) raises a
-    // Warning + returns false; Laravel's error handler escalates to ErrorException.
-    // The logger MUST NOT catch — silent failure would mask sync failures
-    // (Phase 2 RESEARCH §Threat-pattern).
-    $blocker = tempnam(sys_get_temp_dir(), 'ml-block-');
-    expect($blocker)->toBeString();
+it('skips when form is unknown (warns, no exception)', function (): void {
+    bindFormFacade([]); // no forms registered
 
-    // Make the parent of our target path point at a regular file so writes fail.
-    ActivityLogStore::$pathOverride = $blocker.'/activity-log.jsonl';
+    // Should not throw; logs a warning and returns.
+    expect(fn (): mixed => app(ActivityLogger::class)->log(
+        formHandle: 'ghost',
+        submissionId: 'sub-x',
+        status: 'success',
+        payload: [],
+        errorMessage: null,
+    ))->not->toThrow(Exception::class);
+});
 
-    $logger = app(ActivityLogger::class);
+it('skips when submission cannot be loaded (form.store:false case — warns, no exception)', function (): void {
+    // Form exists but the submission id is not present in its submissions collection.
+    bindFormFacade(['live' => makeFakeForm('live', [])]);
 
-    expect(
-        fn () => $logger->log('a', 'sub-x', 'success', [], null),
-    )->toThrow(Exception::class);
+    expect(fn (): mixed => app(ActivityLogger::class)->log(
+        formHandle: 'live',
+        submissionId: 'in-memory-only',
+        status: 'success',
+        payload: [],
+        errorMessage: null,
+    ))->not->toThrow(Exception::class);
 
-    @unlink($blocker);
+    // No annotation possible — no submission on disk to attach to.
+    expect(ActivityLogEntry::all())->toHaveCount(0);
 });

@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Concept7\StatamicMailerLite\Activity\ActivityLogEntry;
+use Concept7\StatamicMailerLite\Tests\Fixtures\FakeSubmission;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Facades\Form;
@@ -60,27 +63,61 @@ function makeActivityNonPermittedUser(): Statamic\Contracts\Auth\User
     return $user;
 }
 
-function bindActivityForm(string $handle, string $title): void
+/**
+ * Build a FakeSubmission whose `mailerlite_sync.attempts[]` contains exactly one
+ * attempt with the given attributes. Pass through `seedAttempt` to assemble forms
+ * with multiple submissions.
+ *
+ * @param  array{
+ *     submission_id?: string,
+ *     status?: string,
+ *     payload?: array<string, mixed>,
+ *     error_message?: string|null,
+ * }  $attrs
+ */
+function seedActivityAttempt(array $attrs = [], ?Carbon $createdAt = null): FakeSubmission
 {
-    $form = Mockery::mock(FormContract::class);
-    $form->shouldReceive('handle')->andReturn($handle);
-    $form->shouldReceive('title')->andReturn($title);
+    $submissionId = (string) ($attrs['submission_id'] ?? 'sub-'.Str::uuid()->toString());
+    $status = (string) ($attrs['status'] ?? 'success');
+    $payload = isset($attrs['payload']) && is_array($attrs['payload']) ? $attrs['payload'] : [];
+    $errorMessage = array_key_exists('error_message', $attrs)
+        ? (is_string($attrs['error_message']) ? $attrs['error_message'] : null)
+        : null;
 
-    // Mockery facade interception caveat: once any Form method is mocked,
-    // ALL Form calls are intercepted. The Statamic CP middleware pipeline
-    // (Authorize -> Gate -> AuthServiceProvider Gate::after -> CorePermissions)
-    // calls Form::all() AND Form::find() with various handles during permission
-    // discovery. Use andReturnUsing with a single shouldReceive — the closure
-    // dispatches on the requested handle: returns the mock form for the test's
-    // handle, null otherwise (matching the real Form repository's behaviour).
-    Form::shouldReceive('find')->andReturnUsing(function ($requested) use ($handle, $form) {
-        return $requested === $handle ? $form : null;
-    });
+    $attempt = [
+        'id' => (string) Str::uuid(),
+        'attempted_at' => ($createdAt ?? Carbon::now())->toIso8601String(),
+        'status' => $status,
+        'payload' => $payload,
+        'error_message' => $errorMessage,
+    ];
 
-    // Statamic\Auth\CorePermissions::registerForms() (vendor:212-216) calls
-    // Form::all() during the gate-check pipeline. Stub to an empty collection
-    // so the permission discovery doesn't throw BadMethodCallException.
-    Form::shouldReceive('all')->andReturn(collect());
+    return new FakeSubmission(
+        id: $submissionId,
+        form: Mockery::mock(FormContract::class), // placeholder, replaced by makeFakeForm
+        data: ['mailerlite_sync' => ['attempts' => [$attempt]]],
+    );
+}
+
+/**
+ * Wire Form::find / Form::all for a single primary form plus optional secondary
+ * forms keyed by handle.
+ *
+ * @param  array<int, FakeSubmission>  $submissions
+ * @param  array<string, array{title?: string, submissions?: array<int, FakeSubmission>}>  $extras
+ */
+function bindActivityForm(string $handle, string $title, array $submissions = [], array $extras = []): void
+{
+    $primary = makeFakeForm($handle, $submissions, $title);
+    $forms = [$handle => $primary];
+    foreach ($extras as $extraHandle => $extraSpec) {
+        $forms[$extraHandle] = makeFakeForm(
+            $extraHandle,
+            $extraSpec['submissions'] ?? [],
+            $extraSpec['title'] ?? null,
+        );
+    }
+    bindFormFacade($forms);
 }
 
 it('show() returns Inertia component MailerLiteActivity for valid form handle', function (): void {
@@ -97,33 +134,44 @@ it('show() returns Inertia component MailerLiteActivity for valid form handle', 
             ->has('dashboardUrl'));
 });
 
-it('show() entries are ordered by created_at DESC (newest first)', function (): void {
-    bindActivityForm('contact', 'Contact');
-
-    $first = seedActivityLogEntry([
-        'form_handle' => 'contact', 'submission_id' => 'a',
-        'status' => 'success', 'payload' => ['email' => 'a@b.com'], 'error_message' => null,
+it('show() entries are ordered by attempted_at DESC (newest first)', function (): void {
+    $firstSub = seedActivityAttempt([
+        'submission_id' => 'a',
+        'status' => 'success',
+        'payload' => ['email' => 'a@b.com'],
+        'error_message' => null,
     ], now()->subMinutes(10));
 
-    $second = seedActivityLogEntry([
-        'form_handle' => 'contact', 'submission_id' => 'b',
-        'status' => 'permanent_failure', 'payload' => ['email' => 'b@b.com'], 'error_message' => 'x',
+    $secondSub = seedActivityAttempt([
+        'submission_id' => 'b',
+        'status' => 'permanent_failure',
+        'payload' => ['email' => 'b@b.com'],
+        'error_message' => 'x',
     ], now()->subMinutes(2));
+
+    bindActivityForm('contact', 'Contact', [$firstSub, $secondSub]);
+
+    // Resolve the entries via the read DTO so we have stable ids to compare against.
+    $entries = ActivityLogEntry::forForm('contact')
+        ->sortByDesc(fn (ActivityLogEntry $e): int => $e->created_at->getTimestamp())
+        ->values();
 
     $this->actingAs(makeActivityPermittedUser(), 'web')
         ->get(cp_route('mailerlite.activity.show', ['form' => 'contact']))
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('entries.0.id', $second->id)
-            ->where('entries.1.id', $first->id));
+            ->where('entries.0.id', $entries[0]->id)
+            ->where('entries.1.id', $entries[1]->id));
 });
 
 it('show() entries[*] payload contains id, created_at, status, payload, error_message, retry_url, can_retry', function (): void {
-    bindActivityForm('contact', 'Contact');
-
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'a',
-        'status' => 'success', 'payload' => ['email' => 'a@b.com'], 'error_message' => null,
+    $sub = seedActivityAttempt([
+        'submission_id' => 'a',
+        'status' => 'success',
+        'payload' => ['email' => 'a@b.com'],
+        'error_message' => null,
     ]);
+
+    bindActivityForm('contact', 'Contact', [$sub]);
 
     $this->actingAs(makeActivityPermittedUser(), 'web')
         ->get(cp_route('mailerlite.activity.show', ['form' => 'contact']))
@@ -138,20 +186,11 @@ it('show() entries[*] payload contains id, created_at, status, payload, error_me
 });
 
 it('show() can_retry is true for transient_failure and permanent_failure rows, false for success rows (D-07)', function (): void {
-    bindActivityForm('contact', 'Contact');
+    $successSub = seedActivityAttempt(['submission_id' => 's', 'status' => 'success']);
+    $transientSub = seedActivityAttempt(['submission_id' => 't', 'status' => 'transient_failure', 'error_message' => 'x']);
+    $permanentSub = seedActivityAttempt(['submission_id' => 'p', 'status' => 'permanent_failure', 'error_message' => 'x']);
 
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 't',
-        'status' => 'transient_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 'p',
-        'status' => 'permanent_failure', 'payload' => [], 'error_message' => 'x',
-    ]);
+    bindActivityForm('contact', 'Contact', [$successSub, $transientSub, $permanentSub]);
 
     $response = $this->actingAs(makeActivityPermittedUser(), 'web')
         ->get(cp_route('mailerlite.activity.show', ['form' => 'contact']));
@@ -162,24 +201,18 @@ it('show() can_retry is true for transient_failure and permanent_failure rows, f
         ->where('entries.1.can_retry', fn ($v) => is_bool($v))
         ->where('entries.2.can_retry', fn ($v) => is_bool($v)));
 
-    // Verify the value mapping with explicit row inspection — fetch by status
-    $allEntries = ActivityLogEntry::all()->where('form_handle', 'contact');
-    foreach ($allEntries as $entry) {
+    foreach (ActivityLogEntry::forForm('contact') as $entry) {
         $expectedCanRetry = in_array($entry->status, ['transient_failure', 'permanent_failure'], true);
         expect($expectedCanRetry)->toBe($entry->status !== 'success');
     }
 });
 
 it('show() entries are scoped to the form_handle URL parameter — does NOT leak entries from other forms', function (): void {
-    bindActivityForm('contact', 'Contact');
+    $contactSub = seedActivityAttempt(['submission_id' => 's1', 'status' => 'success']);
+    $newsletterSub = seedActivityAttempt(['submission_id' => 's2', 'status' => 'success']);
 
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'contact', 'submission_id' => 's1',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
-    ]);
-    ActivityLogEntry::create([
-        'tenant_id' => null, 'form_handle' => 'newsletter', 'submission_id' => 's2',
-        'status' => 'success', 'payload' => [], 'error_message' => null,
+    bindActivityForm('contact', 'Contact', [$contactSub], [
+        'newsletter' => ['title' => 'Newsletter', 'submissions' => [$newsletterSub]],
     ]);
 
     $this->actingAs(makeActivityPermittedUser(), 'web')
@@ -220,8 +253,6 @@ it('show() empty rows produces an empty entries array', function (): void {
 });
 
 it('show() returns 404 when form_handle does not match any Statamic form', function (): void {
-    // All find() calls return null (no form exists for the requested handle).
-    // See comment in bindActivityForm() for the Mockery facade interception caveat.
     Form::shouldReceive('find')->andReturn(null);
     Form::shouldReceive('all')->andReturn(collect());
 
