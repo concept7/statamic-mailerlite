@@ -30,6 +30,16 @@ class SubmissionCreatedListener
             return;
         }
 
+        $mappings = collect($mappings)
+            ->filter(fn (array $mapping): bool => filled($mapping['form_field'] ?? null)
+                && filled($mapping['mailerlite_field'] ?? null))
+            ->values()
+            ->all();
+
+        if ($mappings === []) {
+            return;
+        }
+
         $apiKey = AddonSettings::apiKey();
 
         if ($apiKey === null) {
@@ -38,7 +48,7 @@ class SubmissionCreatedListener
 
         dispatch(new CreateSubscriberJob(
             submissionData: $event->submission->data()->all(),
-            fieldMapping: array_values($mappings),
+            fieldMapping: $mappings,
             subscriberGroups: is_array($groups) ? array_values($groups) : [],
             apiKey: $apiKey,
         ));

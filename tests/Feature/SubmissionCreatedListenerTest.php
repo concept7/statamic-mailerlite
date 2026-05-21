@@ -201,3 +201,45 @@ it('dispatches with a digit-only api key (YAML parses as int, must not be reject
         fn (CreateSubscriberJob $job) => readJobProperty($job, 'apiKey') === '123456789',
     );
 });
+
+it('filters out malformed mapping rows missing form_field or mailerlite_field', function () {
+    $this->setAddonApiKey('test-key-abc');
+
+    $form = makeMailerLiteForm(
+        handle: 'half_filled_mappings_form',
+        enabled: true,
+        mappings: [
+            ['form_field' => 'email', 'mailerlite_field' => 'email', 'type' => 'mapping'],
+            ['form_field' => 'name', 'type' => 'mapping'], // missing mailerlite_field
+            ['mailerlite_field' => 'phone', 'type' => 'mapping'], // missing form_field
+            ['form_field' => '', 'mailerlite_field' => 'company', 'type' => 'mapping'], // blank form_field
+        ],
+    );
+
+    fireSubmissionCreated($form, ['email' => 'visitor@example.com', 'name' => 'Visitor']);
+
+    Queue::assertPushed(CreateSubscriberJob::class, 1);
+    Queue::assertPushed(
+        CreateSubscriberJob::class,
+        fn (CreateSubscriberJob $job) => count(readJobProperty($job, 'fieldMapping')) === 1
+            && readJobProperty($job, 'fieldMapping')[0]['form_field'] === 'email'
+            && readJobProperty($job, 'fieldMapping')[0]['mailerlite_field'] === 'email',
+    );
+});
+
+it('does not dispatch when all mapping rows are malformed', function () {
+    $this->setAddonApiKey('test-key-abc');
+
+    $form = makeMailerLiteForm(
+        handle: 'all_malformed_mappings_form',
+        enabled: true,
+        mappings: [
+            ['form_field' => 'email', 'type' => 'mapping'], // missing mailerlite_field
+            ['mailerlite_field' => 'phone', 'type' => 'mapping'], // missing form_field
+        ],
+    );
+
+    fireSubmissionCreated($form, ['email' => 'visitor@example.com']);
+
+    Queue::assertNotPushed(CreateSubscriberJob::class);
+});
