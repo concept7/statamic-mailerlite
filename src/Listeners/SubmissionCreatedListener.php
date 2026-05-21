@@ -1,38 +1,42 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Concept7\StatamicMailerLite\Listeners;
 
 use Concept7\StatamicMailerLite\Jobs\CreateSubscriberJob;
-use Concept7\StatamicMailerLite\Stache\FormConfigRepository;
 use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\Addon;
 
 class SubmissionCreatedListener
 {
-    public function __construct(
-        private FormConfigRepository $repository,
-    ) {}
-
     public function handle(SubmissionCreated $event): void
     {
-        $formHandle = $event->submission->form()->handle();
-        $config = $this->repository->findByForm($formHandle);
+        $form = $event->submission->form();
 
-        if (! $config || ! $config->enabled()) {
+        $enabled = $form->get('enabled');
+        $mappings = $form->get('mappings');
+        $groups = $form->get('groups');
+
+        if ($enabled !== true) {
+            return;
+        }
+
+        if (! is_array($mappings) || $mappings === []) {
             return;
         }
 
         $apiKey = Addon::get('concept7/statamic-mailerlite')->setting('api_key');
 
-        if (! $apiKey) {
+        if (! is_string($apiKey) || blank($apiKey)) {
             return;
         }
 
-        CreateSubscriberJob::dispatch(
+        dispatch(new CreateSubscriberJob(
             submissionData: $event->submission->data()->all(),
-            fieldMapping: $config->fieldMapping(),
-            subscriberGroups: $config->subscriberGroups(),
+            fieldMapping: array_values($mappings),
+            subscriberGroups: is_array($groups) ? array_values($groups) : [],
             apiKey: $apiKey,
-        );
+        ));
     }
 }
