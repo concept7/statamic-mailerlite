@@ -5,18 +5,11 @@ namespace Concept7\StatamicMailerLite\Tests;
 use Illuminate\Filesystem\Filesystem;
 use Statamic\Addons\Manifest;
 
-/**
- * Stand-in for Statamic's Manifest that exposes this package as a discovered
- * addon without needing it present in vendor/composer/installed.json (which
- * isn't the case under Orchestra Testbench because the package-under-test
- * is loaded as a workbench provider, not a real vendor install).
- */
+/** Exposes this package as a discovered addon under Testbench (workbench load, not a vendor install). */
 class FakeAddonManifest extends Manifest
 {
     public function __construct()
     {
-        // Provide the parent constructor with throwaway args — we override
-        // every method that reads them.
         parent::__construct(new Filesystem, '/', '/tmp/statamic-mailerlite-tests-addons-manifest.php');
     }
 
@@ -44,7 +37,6 @@ class FakeAddonManifest extends Manifest
 
     public function build()
     {
-        // No-op: the real implementation reads vendor/composer/installed.json,
-        // which doesn't contain our package-under-test in the testbench env.
+        // No-op — installed.json doesn't list the package-under-test in Testbench.
     }
 }

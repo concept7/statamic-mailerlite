@@ -12,13 +12,6 @@ use Statamic\CP\Column;
 use Statamic\Fieldtypes\Relationship;
 use Throwable;
 
-/**
- * Live-fetch groups multi-select fieldtype with graceful degradation.
- *
- * Item shape uses `title` (mapped from SDK's `name`) for Statamic Relationship consistency.
- * Per-request cache keyed by sha256(api_key) prevents the prior tenant's groups
- * from leaking into a CP request that switches contexts mid-flight.
- */
 final class MailerLiteGroupFieldtype extends Relationship
 {
     /** @var string */
@@ -45,11 +38,6 @@ final class MailerLiteGroupFieldtype extends Relationship
     /** @var array<string, array<int, array{id: string, title: string}>> */
     private static array $cache = [];
 
-    /**
-     * Flush the per-process cache. Intended for use in test teardown so the
-     * static cache does not leak group lists across Pest tests in the same
-     * PHP process. Safe to call in production but unnecessary there.
-     */
     public static function flushCache(): void
     {
         self::$cache = [];
@@ -60,10 +48,7 @@ final class MailerLiteGroupFieldtype extends Relationship
         return collect($this->fetchGroups())->values();
     }
 
-    /**
-     * @param  mixed  $id
-     * @return array{id: string, title: string}
-     */
+    /** @return array{id: string, title: string} */
     protected function toItemArray($id): array
     {
         foreach ($this->fetchGroups() as $item) {
@@ -75,9 +60,7 @@ final class MailerLiteGroupFieldtype extends Relationship
         return ['id' => (string) $id, 'title' => (string) $id];
     }
 
-    /**
-     * @return array<int, Column>
-     */
+    /** @return array<int, Column> */
     protected function getColumns(): array
     {
         return [
@@ -85,9 +68,6 @@ final class MailerLiteGroupFieldtype extends Relationship
         ];
     }
 
-    /**
-     * @param  mixed  $data
-     */
     public function preProcessIndex($data): string
     {
         if (! $data) {
@@ -99,9 +79,7 @@ final class MailerLiteGroupFieldtype extends Relationship
             ->join(', ');
     }
 
-    /**
-     * @return array<int, array{id: string, title: string}>
-     */
+    /** @return array<int, array{id: string, title: string}> */
     private function fetchGroups(): array
     {
         $apiKey = AddonSettings::apiKey();

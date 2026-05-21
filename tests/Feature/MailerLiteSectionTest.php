@@ -2,13 +2,8 @@
 
 use Statamic\Facades\Form;
 
-/**
- * ROADMAP success criterion 1 — the MailerLite section is appended to every
- * Statamic form's configure page with the three locked fields (enabled,
- * mappings, groups). Statamic 6 exposes the appended config via
- * Form::extraConfigFor($handle), which keys each registered section by
- * Str::snake of the display title — so "MailerLite" becomes "mailer_lite".
- */
+// Form::extraConfigFor() keys sections by Str::snake(display) — "MailerLite" becomes "mailer_lite".
+
 it('appends the MailerLite section to every form configure page', function () {
     Form::make('any_form')->title('Any Form')->save();
 

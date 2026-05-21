@@ -2,11 +2,6 @@
 
 use Statamic\Facades\Form;
 
-/**
- * ROADMAP success criterion 2 — saving a form persists the three MailerLite
- * keys (enabled / mappings / groups) flat at the top level of the form's own
- * YAML, not nested under a `mailerlite:` key.
- */
 it('persists enabled / mappings / groups flat at the top level of the form record', function () {
     $form = Form::make('persist_test')->title('Persist Test');
     $form->set('enabled', true);
@@ -38,10 +33,7 @@ it('writes the three keys flat (no top-level "mailerlite:" wrapper in the YAML)'
 
     $yaml = file_get_contents($form->path());
 
-    // The locked persistence model writes the keys flat — they MUST NOT live
-    // under a `mailerlite:` namespace. The reference implementation HANDOFF.md
-    // suggested this nesting; the CONTEXT.md correction is what this assertion
-    // pins down.
+    // Keys MUST be flat — not nested under a `mailerlite:` wrapper.
     expect($yaml)->not->toContain("\nmailerlite:");
     expect($yaml)->toContain('enabled: true');
     expect($yaml)->toContain('mappings:');

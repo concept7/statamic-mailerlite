@@ -11,13 +11,7 @@ beforeEach(function () {
     Queue::fake();
 });
 
-/**
- * Create a Statamic form, set the three MailerLite keys at the top level of
- * the form record, and save. Returns the saved form.
- *
- * @param  array<int, array<string, string>>  $mappings
- * @param  array<int, string>  $groups
- */
+/** @param array<int, array<string, string>> $mappings @param array<int, string> $groups */
 function makeMailerLiteForm(
     string $handle,
     ?bool $enabled,
@@ -43,13 +37,7 @@ function makeMailerLiteForm(
     return Form::find($handle);
 }
 
-/**
- * Build a real Submission attached to $form, populate its data, and dispatch
- * the SubmissionCreated event so the listener wired in StatamicMailerLiteServiceProvider
- * receives it through the event bus.
- *
- * @param  array<string, mixed>  $data
- */
+/** @param  array<string, mixed>  $data */
 function fireSubmissionCreated(FormContract $form, array $data): void
 {
     $submission = $form->makeSubmission()->data($data);
@@ -57,11 +45,6 @@ function fireSubmissionCreated(FormContract $form, array $data): void
     event(new SubmissionCreated($submission));
 }
 
-/**
- * Read a private property off a CreateSubscriberJob instance — the job is
- * locked (CONTEXT.md), so we use reflection rather than adding a public
- * accessor to satisfy the test's payload assertions.
- */
 function readJobProperty(CreateSubscriberJob $job, string $property): mixed
 {
     $reflection = new ReflectionProperty($job, $property);
@@ -176,9 +159,7 @@ it('does not dispatch (and does not throw) when the submission has no form attac
 });
 
 it('dispatches with a digit-only api key (YAML parses as int, must not be rejected)', function () {
-    // Writing a YAML key without quotes makes Symfony YAML parse it as an int —
-    // a regression test for the old `is_string($apiKey)` guard that silently
-    // dropped numeric keys.
+    // Unquoted numeric YAML key is parsed as int — regression guard for the old is_string() reject.
     $directory = resource_path('addons');
 
     if (! is_dir($directory)) {

@@ -11,16 +11,7 @@ use MailerLite\MailerLite;
 use Statamic\Fieldtypes\Relationship;
 use Throwable;
 
-/**
- * Live-fetch field-mapping fieldtype with synthetic `email` baseline and graceful degradation.
- *
- * The synthetic `email` row is mandatory: CreateSubscriberJob treats
- * `mailerlite_field === 'email'` as the special-case email signal, so the
- * baseline must remain available even when the API key is empty or unreachable.
- *
- * Per-request cache keyed by sha256(api_key) prevents the prior tenant's fields
- * from leaking into a CP request that switches contexts mid-flight.
- */
+/** Synthetic `email` row is mandatory — CreateSubscriberJob treats it as the email signal. */
 final class MailerLiteFieldFieldtype extends Relationship
 {
     /** @var string */
@@ -47,11 +38,6 @@ final class MailerLiteFieldFieldtype extends Relationship
     /** @var array<string, array<int, array{id: string, title: string}>> */
     private static array $cache = [];
 
-    /**
-     * Flush the per-process cache. Intended for use in test teardown so the
-     * static cache does not leak field lists across Pest tests in the same
-     * PHP process. Safe to call in production but unnecessary there.
-     */
     public static function flushCache(): void
     {
         self::$cache = [];
@@ -62,10 +48,7 @@ final class MailerLiteFieldFieldtype extends Relationship
         return collect($this->fetchFields())->values();
     }
 
-    /**
-     * @param  mixed  $id
-     * @return array{id: string, title: string}
-     */
+    /** @return array{id: string, title: string} */
     protected function toItemArray($id): array
     {
         if ($id === 'email') {
@@ -81,9 +64,7 @@ final class MailerLiteFieldFieldtype extends Relationship
         return ['id' => (string) $id, 'title' => (string) $id];
     }
 
-    /**
-     * @return array<int, array{id: string, title: string}>
-     */
+    /** @return array<int, array{id: string, title: string}> */
     private function fetchFields(): array
     {
         $apiKey = AddonSettings::apiKey();
@@ -127,9 +108,7 @@ final class MailerLiteFieldFieldtype extends Relationship
         return self::$cache[$cacheKey] = $result;
     }
 
-    /**
-     * @return array{id: string, title: string}
-     */
+    /** @return array{id: string, title: string} */
     private function emailBaseline(): array
     {
         return ['id' => 'email', 'title' => __('Email (built-in)')];
