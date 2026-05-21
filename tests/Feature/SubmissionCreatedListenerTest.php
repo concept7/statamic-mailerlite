@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Queue;
 use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\Form;
+use Statamic\Forms\Submission;
 
 beforeEach(function () {
     Queue::fake();
@@ -160,6 +161,16 @@ it('does not dispatch when enabled key is missing (treated as not-true)', functi
     );
 
     fireSubmissionCreated($form, ['email' => 'visitor@example.com']);
+
+    Queue::assertNotPushed(CreateSubscriberJob::class);
+});
+
+it('does not dispatch (and does not throw) when the submission has no form attached', function () {
+    $this->setAddonApiKey('test-key-abc');
+
+    $submission = new Submission;
+
+    event(new SubmissionCreated($submission));
 
     Queue::assertNotPushed(CreateSubscriberJob::class);
 });

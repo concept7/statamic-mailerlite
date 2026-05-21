@@ -14,6 +14,10 @@ class SubmissionCreatedListener
     {
         $form = $event->submission->form();
 
+        if ($form === null) {
+            return;
+        }
+
         $enabled = $form->get('enabled');
         $mappings = $form->get('mappings');
         $groups = $form->get('groups');
