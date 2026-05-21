@@ -30,3 +30,8 @@ phpstan.neon
 testbench.yaml
 /docs
 /coverage
+
+# GSD planning artifacts (local only)
+/.planning/
+/.claude/
+/HANDOFF.md
