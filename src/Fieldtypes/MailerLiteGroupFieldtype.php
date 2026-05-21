@@ -88,14 +88,14 @@ final class MailerLiteGroupFieldtype extends Relationship
     /**
      * @param  mixed  $data
      */
-    public function preProcessIndex($data): string|array
+    public function preProcessIndex($data): string
     {
         if (! $data) {
-            return [];
+            return '';
         }
 
         return collect($data)
-            ->map(fn ($id): string => $this->toItemArray($id)['title'])
+            ->map(fn (string $id): string => $this->toItemArray($id)['title'])
             ->join(', ');
     }
 
