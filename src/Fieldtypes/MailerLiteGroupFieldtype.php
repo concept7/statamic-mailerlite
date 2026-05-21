@@ -45,6 +45,16 @@ final class MailerLiteGroupFieldtype extends Relationship
     /** @var array<string, array<int, array{id: string, title: string}>> */
     private static array $cache = [];
 
+    /**
+     * Flush the per-process cache. Intended for use in test teardown so the
+     * static cache does not leak group lists across Pest tests in the same
+     * PHP process. Safe to call in production but unnecessary there.
+     */
+    public static function flushCache(): void
+    {
+        self::$cache = [];
+    }
+
     public function getIndexItems($request): Collection
     {
         return collect($this->fetchGroups())->values();

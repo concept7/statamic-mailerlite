@@ -2,6 +2,8 @@
 
 namespace Concept7\StatamicMailerLite\Tests;
 
+use Concept7\StatamicMailerLite\Fieldtypes\MailerLiteFieldFieldtype;
+use Concept7\StatamicMailerLite\Fieldtypes\MailerLiteGroupFieldtype;
 use Concept7\StatamicMailerLite\StatamicMailerLiteServiceProvider;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Facade;
@@ -77,6 +79,13 @@ class TestCase extends Orchestra
         if (is_file($addonSettings)) {
             unlink($addonSettings);
         }
+
+        // Fieldtype static caches survive between Pest tests in the same PHP
+        // process; flush them so per-api-key cached entries do not leak across
+        // tests (e.g. a test that primes the cache then a later test that
+        // expects a fresh fetch).
+        MailerLiteFieldFieldtype::flushCache();
+        MailerLiteGroupFieldtype::flushCache();
 
         parent::tearDown();
     }
