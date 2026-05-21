@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use MailerLite\MailerLite;
 use Statamic\Fieldtypes\Relationship;
+use Throwable;
 
 /**
  * Live-fetch field-mapping fieldtype with synthetic `email` baseline and graceful degradation.
@@ -91,7 +92,7 @@ final class MailerLiteFieldFieldtype extends Relationship
         try {
             $mailerLite = new MailerLite(['api_key' => $apiKey]);
             $response = $mailerLite->fields->get(['limit' => 100]);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             Log::warning('MailerLite field fetch failed', [
                 'message' => $exception->getMessage(),
             ]);

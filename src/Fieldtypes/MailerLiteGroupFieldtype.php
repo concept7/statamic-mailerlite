@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use MailerLite\MailerLite;
 use Statamic\CP\Column;
 use Statamic\Fieldtypes\Relationship;
+use Throwable;
 
 /**
  * Live-fetch groups multi-select fieldtype with graceful degradation.
@@ -111,7 +112,7 @@ final class MailerLiteGroupFieldtype extends Relationship
                 'limit' => 100,
                 'sort' => 'name',
             ]);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             Log::warning('MailerLite group fetch failed', [
                 'message' => $exception->getMessage(),
             ]);
