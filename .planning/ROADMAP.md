@@ -6,7 +6,7 @@ A paid Statamic 6 addon that syncs Statamic form submissions to MailerLite. Edit
 
 ## Phases
 
-- [ ] **Phase 1: Native form-edit MailerLite integration** — Inject a MailerLite tab on the native Statamic form edit page; persist config into `resources/forms/{handle}.yaml`; refactor the SubmissionCreated listener to read from there.
+- [x] **Phase 1: Native form-edit MailerLite integration** — Inject a MailerLite tab on the native Statamic form edit page; persist config into `resources/forms/{handle}.yaml`; refactor the SubmissionCreated listener to read from there. (completed 2026-05-21)
 
 ## Phase Details
 
@@ -24,9 +24,9 @@ A paid Statamic 6 addon that syncs Statamic form submissions to MailerLite. Edit
   6. Pest, Larastan, and Pint are clean.
 **Plans**: 3 plans
 Plans:
-- [ ] 01-01-PLAN.md — Remove the legacy CP-page surface (Stache trio, controller, routes, Vue page) and slim the service provider
-- [ ] 01-02-PLAN.md — Add the two live-fetch fieldtypes and inject the native MailerLite section via Form::appendConfigFields
-- [ ] 01-03-PLAN.md — Refactor SubmissionCreatedListener to read inline from the form record, add Pest feature tests, and run the tooling gate
+- [x] 01-01-PLAN.md — Remove the legacy CP-page surface (Stache trio, controller, routes, Vue page) and slim the service provider
+- [x] 01-02-PLAN.md — Add the two live-fetch fieldtypes and inject the native MailerLite section via Form::appendConfigFields
+- [x] 01-03-PLAN.md — Refactor SubmissionCreatedListener to read inline from the form record, add Pest feature tests, and run the tooling gate
 
 ## Future phases (sketch, not committed)
 
