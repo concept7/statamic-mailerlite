@@ -8,3 +8,8 @@ parameters:
     tmpDir: build/phpstan
     stubFiles:
         - phpstan-stubs/AddonServiceProvider.stub
+    # Statamic's Addon facade docblock claims Addon::get() returns a
+    # non-nullable Addon, but the underlying implementation returns null when
+    # the addon id is not registered (defensive null-guards at the call sites
+    # are required, but PHPStan would otherwise flag them as `always false`).
+    treatPhpDocTypesAsCertain: false

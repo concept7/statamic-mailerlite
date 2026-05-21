@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Concept7\StatamicMailerLite\Fieldtypes;
 
+use Concept7\StatamicMailerLite\Support\AddonSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use MailerLite\MailerLite;
 use Statamic\CP\Column;
-use Statamic\Facades\Addon;
 use Statamic\Fieldtypes\Relationship;
 
 /**
@@ -93,13 +93,13 @@ final class MailerLiteGroupFieldtype extends Relationship
      */
     private function fetchGroups(): array
     {
-        $apiKey = Addon::get('concept7/statamic-mailerlite')->setting('api_key');
+        $apiKey = AddonSettings::apiKey();
 
-        if (blank($apiKey)) {
+        if ($apiKey === null) {
             return [];
         }
 
-        $cacheKey = hash('sha256', (string) $apiKey);
+        $cacheKey = hash('sha256', $apiKey);
 
         if (isset(self::$cache[$cacheKey])) {
             return self::$cache[$cacheKey];

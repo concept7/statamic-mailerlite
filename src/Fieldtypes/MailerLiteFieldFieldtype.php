@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Concept7\StatamicMailerLite\Fieldtypes;
 
+use Concept7\StatamicMailerLite\Support\AddonSettings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use MailerLite\MailerLite;
-use Statamic\Facades\Addon;
 use Statamic\Fieldtypes\Relationship;
 
 /**
@@ -75,14 +75,14 @@ final class MailerLiteFieldFieldtype extends Relationship
      */
     private function fetchFields(): array
     {
-        $apiKey = Addon::get('concept7/statamic-mailerlite')->setting('api_key');
+        $apiKey = AddonSettings::apiKey();
 
-        if (blank($apiKey)) {
-            // Empty key is configuration state, not an error — no warning logged.
+        if ($apiKey === null) {
+            // Empty key or unregistered addon is configuration state, not an error — no warning logged.
             return [$this->emailBaseline()];
         }
 
-        $cacheKey = hash('sha256', (string) $apiKey);
+        $cacheKey = hash('sha256', $apiKey);
 
         if (isset(self::$cache[$cacheKey])) {
             return self::$cache[$cacheKey];

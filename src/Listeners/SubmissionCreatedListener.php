@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Concept7\StatamicMailerLite\Listeners;
 
 use Concept7\StatamicMailerLite\Jobs\CreateSubscriberJob;
+use Concept7\StatamicMailerLite\Support\AddonSettings;
 use Statamic\Events\SubmissionCreated;
-use Statamic\Facades\Addon;
 
 class SubmissionCreatedListener
 {
@@ -26,9 +26,9 @@ class SubmissionCreatedListener
             return;
         }
 
-        $apiKey = Addon::get('concept7/statamic-mailerlite')->setting('api_key');
+        $apiKey = AddonSettings::apiKey();
 
-        if (! is_string($apiKey) || blank($apiKey)) {
+        if ($apiKey === null) {
             return;
         }
 
