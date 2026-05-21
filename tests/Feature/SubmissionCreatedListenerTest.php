@@ -163,3 +163,30 @@ it('does not dispatch when enabled key is missing (treated as not-true)', functi
 
     Queue::assertNotPushed(CreateSubscriberJob::class);
 });
+
+it('dispatches with a digit-only api key (YAML parses as int, must not be rejected)', function () {
+    // Writing a YAML key without quotes makes Symfony YAML parse it as an int —
+    // a regression test for the old `is_string($apiKey)` guard that silently
+    // dropped numeric keys.
+    $directory = resource_path('addons');
+
+    if (! is_dir($directory)) {
+        mkdir($directory, 0755, true);
+    }
+
+    file_put_contents($directory.'/statamic-mailerlite.yaml', "api_key: 123456789\n");
+
+    $form = makeMailerLiteForm(
+        handle: 'numeric_key_form',
+        enabled: true,
+        mappings: [['form_field' => 'email', 'mailerlite_field' => 'email', 'type' => 'mapping']],
+    );
+
+    fireSubmissionCreated($form, ['email' => 'visitor@example.com']);
+
+    Queue::assertPushed(CreateSubscriberJob::class, 1);
+    Queue::assertPushed(
+        CreateSubscriberJob::class,
+        fn (CreateSubscriberJob $job) => readJobProperty($job, 'apiKey') === '123456789',
+    );
+});
