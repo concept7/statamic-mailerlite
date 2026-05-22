@@ -14,25 +14,18 @@ use Throwable;
 
 final class MailerLiteGroupFieldtype extends Relationship
 {
-    /** @var string */
     protected static $handle = 'mailerlite_group';
 
-    /** @var string */
     protected $component = 'relationship';
 
-    /** @var string */
     protected $indexComponent = 'text';
 
-    /** @var bool */
     protected $canCreate = false;
 
-    /** @var bool */
     protected $canEdit = false;
 
-    /** @var bool */
     protected $canSearch = false;
 
-    /** @var bool */
     protected $statusIcons = false;
 
     /** @var array<string, array<int, array{id: string, title: string}>> */
