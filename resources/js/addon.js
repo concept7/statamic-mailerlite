@@ -1,5 +1,3 @@
-import Index from './pages/FormConfig/Index.vue';
-
-Statamic.booting(() => {
-    Statamic.$inertia.register('statamic-mailerlite::FormConfig/Index', Index);
-});
+// No custom Control Panel components. MailerLite configuration lives on the
+// native form configure page, injected via Form::appendConfigFields() in the
+// addon service provider.
