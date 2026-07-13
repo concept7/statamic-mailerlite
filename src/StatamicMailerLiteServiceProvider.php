@@ -53,6 +53,9 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
                 'instructions' => __('Subscribers will be added to this MailerLite group.'),
                 'mode' => 'select',
                 'max_items' => 1,
+                'show_when' => [
+                    'mailerlite_enabled' => true,
+                ],
             ],
             'mailerlite_field_mapping' => [
                 'type' => 'grid',
@@ -60,11 +63,14 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
                 'display' => __('Field mapping'),
                 'instructions' => __('Map each form field to a MailerLite subscriber field.'),
                 'add_row' => __('Add mapping'),
+                'show_when' => [
+                    'mailerlite_enabled' => true,
+                ],
                 'fields' => [
                     [
                         'handle' => 'form_field',
                         'field' => [
-                            'type' => 'mailer_lite_form_fields',
+                            'type' => 'form_fields',
                             'display' => __('Form field'),
                         ],
                     ],

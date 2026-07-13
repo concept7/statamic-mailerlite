@@ -1,5 +1,5 @@
-import MailerLiteFormFieldsFieldtype from './components/fieldtypes/MailerLiteFormFieldsFieldtype.vue';
+import FormFieldsFieldtype from './components/fieldtypes/FormFieldsFieldtype.vue';
 
 Statamic.booting(() => {
-    Statamic.$components.register('mailer_lite_form_fields-fieldtype', MailerLiteFormFieldsFieldtype);
+    Statamic.$components.register('form_fields-fieldtype', FormFieldsFieldtype);
 });

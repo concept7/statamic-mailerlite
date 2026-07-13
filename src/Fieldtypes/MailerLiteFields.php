@@ -13,14 +13,6 @@ class MailerLiteFields extends Relationship
 
     protected $indexComponent = 'text';
 
-    protected $canCreate = false;
-
-    protected $canEdit = false;
-
-    protected $canSearch = false;
-
-    protected $statusIcons = false;
-
     /** @var array<string, array<int, array{id: string, title: string}>> */
     private static array $cache = [];
 
