@@ -2,6 +2,14 @@
 
 All notable changes to `StatamicMailerLite` will be documented in this file.
 
+## Release 0.0.4 - 2026-07-13 - 2026-07-13
+
+### What's Changed
+
+* Send submitter IP address to MailerLite by @jhhazelaar in https://github.com/concept7/statamic-mailerlite/pull/12
+
+**Full Changelog**: https://github.com/concept7/statamic-mailerlite/compare/0.0.3...0.0.4
+
 ## Release 0.0.3 - 2026-07-13 - 2026-07-13
 
 ### What's Changed
