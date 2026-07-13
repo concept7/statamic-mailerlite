@@ -7,7 +7,7 @@ use Statamic\Facades\Form;
 use Statamic\Fields\Field;
 use Statamic\Fields\Fieldtype;
 
-class MailerLiteFormFields extends Fieldtype
+class FormFields extends Fieldtype
 {
     protected $selectable = false;
 

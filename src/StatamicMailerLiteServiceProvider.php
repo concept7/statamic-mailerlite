@@ -64,7 +64,7 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
                     [
                         'handle' => 'form_field',
                         'field' => [
-                            'type' => 'mailer_lite_form_fields',
+                            'type' => 'form_fields',
                             'display' => __('Form field'),
                         ],
                     ],

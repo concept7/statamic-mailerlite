@@ -1,6 +1,6 @@
 <?php
 
-use Concept7\StatamicMailerLite\Fieldtypes\MailerLiteFormFields;
+use Concept7\StatamicMailerLite\Fieldtypes\FormFields;
 use Illuminate\Routing\Route;
 use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Facades\Blueprint;
@@ -19,7 +19,7 @@ it('preloads the form blueprint fields as options', function () {
 
     request()->setRouteResolver(fn (): Route => $route);
 
-    $options = (new MailerLiteFormFields)->preload()['options'];
+    $options = (new FormFields)->preload()['options'];
 
     expect(collect($options)->pluck('value')->all())->toBe([
         'email',
@@ -32,7 +32,7 @@ it('preloads the form blueprint fields as options', function () {
 });
 
 it('preloads an empty option list when the route has no form', function () {
-    expect((new MailerLiteFormFields)->preload()['options'])->toBe([]);
+    expect((new FormFields)->preload()['options'])->toBe([]);
 });
 
 it('preloads an empty option list when a form handle cannot be resolved', function () {
@@ -41,5 +41,5 @@ it('preloads an empty option list when a form handle cannot be resolved', functi
 
     request()->setRouteResolver(fn (): Route => $route);
 
-    expect((new MailerLiteFormFields)->preload()['options'])->toBe([]);
+    expect((new FormFields)->preload()['options'])->toBe([]);
 });

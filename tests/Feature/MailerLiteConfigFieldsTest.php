@@ -29,5 +29,5 @@ it('uses the dynamic form fields fieldtype inside the mapping grid', function ()
     $formField = collect($fields['mailerlite_field_mapping']['fields'])
         ->firstWhere('handle', 'form_field')['field'];
 
-    expect($formField['type'])->toBe('mailer_lite_form_fields');
+    expect($formField['type'])->toBe('form_fields');
 });
