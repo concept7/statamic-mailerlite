@@ -36,6 +36,7 @@ class SubmissionCreatedListener
             fieldMapping: array_values($fieldMapping),
             subscriberGroups: filled($group) ? Arr::wrap($group) : [],
             apiKey: $apiKey,
+            ipAddress: request()->ip(),
         ));
     }
 }
