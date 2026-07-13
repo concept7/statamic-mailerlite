@@ -101,6 +101,23 @@ it('wraps a single selected group into an array', function () {
     );
 });
 
+it('passes multiple selected groups to the job', function () {
+    fakeApiKey('key-123');
+
+    $event = submissionEvent([
+        'mailerlite_enabled' => true,
+        'mailerlite_group' => ['42', '99'],
+        'mailerlite_field_mapping' => [['form_field' => 'email', 'mailerlite_field' => 'email']],
+    ], ['email' => 'a@b.com']);
+
+    (new SubmissionCreatedListener)->handle($event);
+
+    Queue::assertPushed(
+        CreateSubscriberJob::class,
+        fn (CreateSubscriberJob $job) => jobProperty($job, 'subscriberGroups') === ['42', '99'],
+    );
+});
+
 it('dispatches without a group when none is selected', function () {
     fakeApiKey('key-123');
 

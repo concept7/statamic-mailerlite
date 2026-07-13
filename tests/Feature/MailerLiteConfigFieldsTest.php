@@ -9,7 +9,7 @@ it('builds the MailerLite section with the three config fields', function () {
     expect($fields['mailerlite_enabled']['type'])->toBe('toggle');
     expect($fields['mailerlite_enabled']['default'])->toBeFalse();
     expect($fields['mailerlite_group']['type'])->toBe('mailer_lite_groups');
-    expect($fields['mailerlite_group']['max_items'])->toBe(1);
+    expect($fields['mailerlite_group'])->not->toHaveKey('max_items');
     expect($fields['mailerlite_field_mapping']['type'])->toBe('grid');
 });
 

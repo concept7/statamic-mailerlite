@@ -30,7 +30,7 @@ Add your MailerLite API key in the Control Panel under the addon's settings (**T
 Every form's **Configure** page in the Control Panel gets a **MailerLite** section:
 
 - **Enable MailerLite sync** — toggle syncing for the form on or off.
-- **Group** — pick the MailerLite group subscribers are added to, loaded live from your account.
+- **Groups** — pick the MailerLite groups subscribers are added to, loaded live from your account.
 - **Field mapping** — map form fields to MailerLite subscriber fields. Map one field to `email`; submissions without an email value are skipped.
 
 The settings are saved on the form itself, so they are version controlled and deployed along with your other form YAML.

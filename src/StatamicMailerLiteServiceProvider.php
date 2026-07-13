@@ -49,10 +49,9 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
             ],
             'mailerlite_group' => [
                 'type' => 'mailer_lite_groups',
-                'display' => __('Group'),
-                'instructions' => __('Subscribers will be added to this MailerLite group.'),
+                'display' => __('Groups'),
+                'instructions' => __('Subscribers will be added to these MailerLite groups.'),
                 'mode' => 'select',
-                'max_items' => 1,
                 'show_when' => [
                     'mailerlite_enabled' => true,
                 ],
