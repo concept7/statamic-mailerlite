@@ -1,60 +1,43 @@
-# A Statamic addon that automatically subscribes form submissions to MailerLite, with per-form configuration for subscriber groups and field mapping manageable from the Control Panel.
+# Statamic MailerLite
 
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/concept7/statamic-mailerlite.svg?style=flat-square)](https://packagist.org/packages/concept7/statamicmailerlite)
-[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/concept7/statamic-mailerlite/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/concept7/statamicmailerlite/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/concept7/statamic-mailerlite/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/concept7/statamicmailerlite/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
-[![Total Downloads](https://img.shields.io/packagist/dt/concept7/statamic-mailerlite.svg?style=flat-square)](https://packagist.org/packages/concept7/statamicmailerlite)
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/concept7/statamic-mailerlite.svg?style=flat-square)](https://packagist.org/packages/concept7/statamic-mailerlite)
+[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/concept7/statamic-mailerlite/run-tests.yml?branch=0.x&label=tests&style=flat-square)](https://github.com/concept7/statamic-mailerlite/actions?query=workflow%3Arun-tests+branch%3A0.x)
+[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/concept7/statamic-mailerlite/fix-php-code-style-issues.yml?branch=0.x&label=code%20style&style=flat-square)](https://github.com/concept7/statamic-mailerlite/actions?query=workflow%3A%22Fix+PHP+code+style+issues%22+branch%3A0.x)
+[![Total Downloads](https://img.shields.io/packagist/dt/concept7/statamic-mailerlite.svg?style=flat-square)](https://packagist.org/packages/concept7/statamic-mailerlite)
 
-This is where your description should go. Limit it to a paragraph or two. Consider adding a small example.
+A Statamic addon that automatically subscribes form submissions to [MailerLite](https://www.mailerlite.com), with per-form configuration for subscriber groups and field mapping, manageable from the Control Panel.
 
-## Support us
+## Requirements
 
-[<img src="https://github-ads.s3.eu-central-1.amazonaws.com/StatamicMailerLite.jpg?t=1" width="419px" />](https://spatie.be/github-ad-click/StatamicMailerLite)
-
-We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
-
-We highly appreciate you sending us a postcard from your hometown, mentioning which of our package(s) you are using. You'll find our address on [our contact page](https://spatie.be/about-us). We publish all received postcards on [our virtual postcard wall](https://spatie.be/open-source/postcards).
+- PHP 8.4+
+- Statamic 6
+- Laravel 12 or 13
 
 ## Installation
 
-You can install the package via composer:
+You can install the addon via composer:
 
 ```bash
 composer require concept7/statamic-mailerlite
 ```
 
-You can publish and run the migrations with:
+## Configuration
 
-```bash
-php artisan vendor:publish --tag="statamic-mailerlite-migrations"
-php artisan migrate
-```
-
-You can publish the config file with:
-
-```bash
-php artisan vendor:publish --tag="statamic-mailerlite-config"
-```
-
-This is the contents of the published config file:
-
-```php
-return [
-];
-```
-
-Optionally, you can publish the views using
-
-```bash
-php artisan vendor:publish --tag="statamic-mailerlite-views"
-```
+Add your MailerLite API key in the Control Panel under the addon's settings (**Tools → Addons → Statamic MailerLite**). Without an API key, submissions are silently skipped.
 
 ## Usage
 
-```php
-$statamicMailerLite = new Concept7\StatamicMailerLite();
-echo $statamicMailerLite->echoPhrase('Hello, Concept7!');
-```
+Every form's **Configure** page in the Control Panel gets a **MailerLite** section:
+
+- **Enable MailerLite sync** — toggle syncing for the form on or off.
+- **Group** — pick the MailerLite group subscribers are added to, loaded live from your account.
+- **Field mapping** — map form fields to MailerLite subscriber fields. Map one field to `email`; submissions without an email value are skipped.
+
+The settings are saved on the form itself, so they are version controlled and deployed along with your other form YAML.
+
+## How it works
+
+When a form submission is created, a listener checks the form's MailerLite settings. If syncing is enabled and a field mapping is present, a queued job sends the subscriber — with the mapped fields and selected group — to MailerLite. Make sure a queue worker is running (or use the `sync` queue driver) for subscribers to be created.
 
 ## Testing
 
@@ -65,14 +48,6 @@ composer test
 ## Changelog
 
 Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
-
-## Contributing
-
-Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
-
-## Security Vulnerabilities
-
-Please review [our security policy](../../security/policy) on how to report security vulnerabilities.
 
 ## Credits
 
