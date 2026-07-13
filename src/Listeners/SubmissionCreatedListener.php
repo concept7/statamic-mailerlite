@@ -3,36 +3,39 @@
 namespace Concept7\StatamicMailerLite\Listeners;
 
 use Concept7\StatamicMailerLite\Jobs\CreateSubscriberJob;
-use Concept7\StatamicMailerLite\Stache\FormConfigRepository;
 use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\Addon;
+use Statamic\Support\Arr;
 
 class SubmissionCreatedListener
 {
-    public function __construct(
-        private FormConfigRepository $repository,
-    ) {}
-
     public function handle(SubmissionCreated $event): void
     {
-        $formHandle = $event->submission->form()->handle();
-        $config = $this->repository->findByForm($formHandle);
+        $form = $event->submission->form();
 
-        if (! $config || ! $config->enabled()) {
+        if ($form->get('mailerlite_enabled') !== true) {
+            return;
+        }
+
+        $fieldMapping = $form->get('mailerlite_field_mapping') ?: [];
+
+        if (! is_array($fieldMapping) || $fieldMapping === []) {
             return;
         }
 
         $apiKey = Addon::get('concept7/statamic-mailerlite')->setting('api_key');
 
-        if (! $apiKey) {
+        if (blank($apiKey)) {
             return;
         }
 
-        CreateSubscriberJob::dispatch(
+        $group = $form->get('mailerlite_group');
+
+        dispatch(new CreateSubscriberJob(
             submissionData: $event->submission->data()->all(),
-            fieldMapping: $config->fieldMapping(),
-            subscriberGroups: $config->subscriberGroups(),
+            fieldMapping: array_values($fieldMapping),
+            subscriberGroups: filled($group) ? Arr::wrap($group) : [],
             apiKey: $apiKey,
-        );
+        ));
     }
 }
