@@ -1,3 +1,5 @@
-// No custom Control Panel components. MailerLite configuration lives on the
-// native form configure page, injected via Form::appendConfigFields() in the
-// addon service provider.
+import MailerLiteFormFieldsFieldtype from './components/fieldtypes/MailerLiteFormFieldsFieldtype.vue';
+
+Statamic.booting(() => {
+    Statamic.$components.register('mailer_lite_form_fields-fieldtype', MailerLiteFormFieldsFieldtype);
+});

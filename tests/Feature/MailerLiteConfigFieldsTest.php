@@ -1,12 +1,9 @@
 <?php
 
 use Concept7\StatamicMailerLite\StatamicMailerLiteServiceProvider;
-use Statamic\Contracts\Forms\Form as FormContract;
-use Statamic\Facades\Blueprint;
-use Statamic\Facades\Form;
 
 it('builds the MailerLite section with the three config fields', function () {
-    $fields = StatamicMailerLiteServiceProvider::configFields(Form::make('contact'));
+    $fields = StatamicMailerLiteServiceProvider::configFields();
 
     expect($fields)->toHaveKeys(['mailerlite_enabled', 'mailerlite_group', 'mailerlite_field_mapping']);
     expect($fields['mailerlite_enabled']['type'])->toBe('toggle');
@@ -17,7 +14,7 @@ it('builds the MailerLite section with the three config fields', function () {
 });
 
 it('uses a single-select MailerLite field inside the mapping grid', function () {
-    $fields = StatamicMailerLiteServiceProvider::configFields(Form::make('contact'));
+    $fields = StatamicMailerLiteServiceProvider::configFields();
 
     $mailerLiteField = collect($fields['mailerlite_field_mapping']['fields'])
         ->firstWhere('handle', 'mailerlite_field')['field'];
@@ -26,18 +23,11 @@ it('uses a single-select MailerLite field inside the mapping grid', function () 
     expect($mailerLiteField['max_items'])->toBe(1);
 });
 
-it('offers the form fields as form_field options', function () {
-    $blueprint = Blueprint::makeFromFields([
-        'email' => ['type' => 'text'],
-        'name' => ['type' => 'text'],
-    ])->setHandle('contact')->setNamespace('forms');
+it('uses the dynamic form fields fieldtype inside the mapping grid', function () {
+    $fields = StatamicMailerLiteServiceProvider::configFields();
 
-    $form = Mockery::mock(FormContract::class);
-    $form->shouldReceive('handle')->andReturn('contact');
-    $form->shouldReceive('blueprint')->andReturn($blueprint);
+    $formField = collect($fields['mailerlite_field_mapping']['fields'])
+        ->firstWhere('handle', 'form_field')['field'];
 
-    $options = collect(StatamicMailerLiteServiceProvider::configFields($form)['mailerlite_field_mapping']['fields'])
-        ->firstWhere('handle', 'form_field')['field']['options'];
-
-    expect($options)->toHaveKeys(['email', 'name']);
+    expect($formField['type'])->toBe('mailer_lite_form_fields');
 });

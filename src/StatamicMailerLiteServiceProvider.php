@@ -3,10 +3,8 @@
 namespace Concept7\StatamicMailerLite;
 
 use Concept7\StatamicMailerLite\Listeners\SubmissionCreatedListener;
-use Statamic\Contracts\Forms\Form as FormContract;
 use Statamic\Events\SubmissionCreated;
 use Statamic\Facades\Form;
-use Statamic\Fields\Field;
 use Statamic\Providers\AddonServiceProvider;
 
 class StatamicMailerLiteServiceProvider extends AddonServiceProvider
@@ -24,28 +22,24 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
 
     public function bootAddon(): void
     {
-        // bootAddon() already runs inside Statamic's booted phase, so the form
-        // repository is available and config fields can be appended directly.
-        // Wrapping this in Statamic::booted() would queue a callback that never
-        // runs — runBootedCallbacks() is already mid-drain at this point.
-        Form::all()->each(fn (FormContract $form) => Form::appendConfigFields(
-            $form->handle(),
+        // Registered with the '*' wildcard so booting never enumerates forms —
+        // with statamic/eloquent-driver that would query the database, which
+        // may be unreachable or unmigrated while the app still has to boot
+        // (package:discover, Larastan analysis, first deploy).
+        Form::appendConfigFields(
+            '*',
             'MailerLite',
-            static::configFields($form),
-        ));
+            static::configFields(),
+        );
     }
 
     /**
-     * Build the MailerLite section appended to a form's native configure page.
+     * Build the MailerLite section appended to every form's native configure page.
      *
      * @return array<string, array<string, mixed>>
      */
-    public static function configFields(FormContract $form): array
+    public static function configFields(): array
     {
-        $formFieldOptions = $form->blueprint()->fields()->all()
-            ->mapWithKeys(fn (Field $field): array => [$field->handle() => $field->display()])
-            ->all();
-
         return [
             'mailerlite_enabled' => [
                 'type' => 'toggle',
@@ -70,10 +64,8 @@ class StatamicMailerLiteServiceProvider extends AddonServiceProvider
                     [
                         'handle' => 'form_field',
                         'field' => [
-                            'type' => 'select',
+                            'type' => 'mailer_lite_form_fields',
                             'display' => __('Form field'),
-                            'options' => $formFieldOptions,
-                            'clearable' => false,
                         ],
                     ],
                     [
