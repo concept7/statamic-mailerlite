@@ -31,3 +31,11 @@ it('uses the dynamic form fields fieldtype inside the mapping grid', function ()
 
     expect($formField['type'])->toBe('form_fields');
 });
+
+it('only shows the group and field mapping when sync is enabled', function () {
+    $fields = StatamicMailerLiteServiceProvider::configFields();
+
+    expect($fields['mailerlite_enabled'])->not->toHaveKey('show_when');
+    expect($fields['mailerlite_group']['show_when'])->toBe(['mailerlite_enabled' => true]);
+    expect($fields['mailerlite_field_mapping']['show_when'])->toBe(['mailerlite_enabled' => true]);
+});
