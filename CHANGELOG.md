@@ -2,6 +2,14 @@
 
 All notable changes to `StatamicMailerLite` will be documented in this file.
 
+## Release 0.0.5 - 2026-07-13 - 2026-07-13
+
+### What's Changed
+
+* Allow selecting multiple MailerLite groups by @jhhazelaar in https://github.com/concept7/statamic-mailerlite/pull/13
+
+**Full Changelog**: https://github.com/concept7/statamic-mailerlite/compare/0.0.4...0.0.5
+
 ## Release 0.0.4 - 2026-07-13 - 2026-07-13
 
 ### What's Changed
