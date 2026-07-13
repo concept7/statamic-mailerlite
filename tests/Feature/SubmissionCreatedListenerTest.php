@@ -66,6 +66,24 @@ it('dispatches a subscriber job from the inline form config', function () {
     });
 });
 
+it('passes the submitter ip address to the job', function () {
+    fakeApiKey('key-123');
+
+    request()->server->set('REMOTE_ADDR', '203.0.113.7');
+
+    $event = submissionEvent([
+        'mailerlite_enabled' => true,
+        'mailerlite_field_mapping' => [['form_field' => 'email', 'mailerlite_field' => 'email']],
+    ], ['email' => 'a@b.com']);
+
+    (new SubmissionCreatedListener)->handle($event);
+
+    Queue::assertPushed(
+        CreateSubscriberJob::class,
+        fn (CreateSubscriberJob $job) => jobProperty($job, 'ipAddress') === '203.0.113.7',
+    );
+});
+
 it('wraps a single selected group into an array', function () {
     fakeApiKey('key-123');
 

@@ -22,6 +22,7 @@ class CreateSubscriberJob implements ShouldQueue
         private array $fieldMapping,
         private array $subscriberGroups,
         private string $apiKey,
+        private ?string $ipAddress = null,
     ) {}
 
     public function handle(): void
@@ -48,6 +49,10 @@ class CreateSubscriberJob implements ShouldQueue
         }
 
         $data = ['email' => $email];
+
+        if (filled($this->ipAddress)) {
+            $data['ip_address'] = $this->ipAddress;
+        }
 
         if (! empty($fields)) {
             $data['fields'] = $fields;
