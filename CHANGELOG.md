@@ -2,6 +2,14 @@
 
 All notable changes to `StatamicMailerLite` will be documented in this file.
 
+## Release 0.0.2 - 2026-07-13 - 2026-07-13
+
+### What's Changed
+
+* Register config fields without enumerating forms by @jhhazelaar in https://github.com/concept7/statamic-mailerlite/pull/10
+
+**Full Changelog**: https://github.com/concept7/statamic-mailerlite/compare/0.0.1...0.0.2
+
 ## Release 0.0.1 - 2026-07-13
 
 ### What's Changed
