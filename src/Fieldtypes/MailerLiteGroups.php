@@ -13,49 +13,17 @@ class MailerLiteGroups extends Relationship
 
     protected $indexComponent = 'text';
 
+    /** @var array<string, array<int, array{id: string, title: string}>> */
+    private static array $cache = [];
+
     protected function toItemArray($id)
     {
-        $mailerLite = $this->mailerLite();
-
-        if (! $mailerLite) {
-            return $this->invalidItemArray($id);
-        }
-
-        $response = $mailerLite->groups->find($id);
-
-        if (! isset($response['body']['data'])) {
-            return $this->invalidItemArray($id);
-        }
-
-        $group = $response['body']['data'];
-
-        return [
-            'id' => $group['id'],
-            'title' => $group['name'],
-        ];
+        return collect($this->groups())->firstWhere('id', $id) ?? $this->invalidItemArray($id);
     }
 
     public function getIndexItems($request)
     {
-        $mailerLite = $this->mailerLite();
-
-        if (! $mailerLite) {
-            return collect();
-        }
-
-        $response = $mailerLite->groups->get([
-            'limit' => 100,
-            'sort' => 'name',
-        ]);
-
-        if (! isset($response['body']['data'])) {
-            return collect();
-        }
-
-        return collect($response['body']['data'])->map(fn (array $group) => [
-            'id' => $group['id'],
-            'title' => $group['name'],
-        ]);
+        return collect($this->groups());
     }
 
     protected function getColumns()
@@ -78,14 +46,40 @@ class MailerLiteGroups extends Relationship
         })->join(', ');
     }
 
-    private function mailerLite(): ?MailerLite
+    /**
+     * The selectable MailerLite groups, memoized per request so resolving
+     * selected values does not hit the API once per value.
+     *
+     * @return array<int, array{id: string, title: string}>
+     */
+    private function groups(): array
     {
         $apiKey = Addon::get('concept7/statamic-mailerlite')->setting('api_key');
 
-        if (! $apiKey) {
-            return null;
+        if (blank($apiKey)) {
+            return [];
         }
 
-        return new MailerLite(['api_key' => $apiKey]);
+        $cacheKey = hash('sha256', $apiKey);
+
+        if (isset(self::$cache[$cacheKey])) {
+            return self::$cache[$cacheKey];
+        }
+
+        return self::$cache[$cacheKey] = rescue(function () use ($apiKey): array {
+            $response = (new MailerLite(['api_key' => $apiKey]))
+                ->groups
+                ->get([
+                    'limit' => 100,
+                    'sort' => 'name',
+                ]);
+
+            return collect($response['body']['data'] ?? [])
+                ->map(fn (array $group): array => [
+                    'id' => $group['id'],
+                    'title' => $group['name'],
+                ])
+                ->all();
+        }, [], report: false);
     }
 }
